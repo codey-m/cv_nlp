@@ -49,14 +49,14 @@ Interactives built for the courses but not yet placed in one. Each opens in the 
   records support inspection and interpretation, are labeled as recovery evidence, and never
   produce checkpoint 2's values.
 - **Lab 2 timing** is about 12 to 15 T4 minutes for the required model stages.
-- **Lab 5** runs on a T4 in about 20 minutes of fitting, or on a CPU in about 40. Each fit is saved
+- **Final project, milestone 1** (`lab5_unpaired_alignment`) runs on a T4 in about 20 minutes of fitting, or on a CPU in about 40. Each fit is saved
   to Google Drive as it finishes, so an interrupted session picks up where it stopped. No checkpoint
   keys a learner's run values; checkpoint 3 asks about statements that hold for any correct run of
   the learner's own bridge.
 
 Each lab that downloads files takes its provided code from `labs/helpers/` in this repository and
 its data from the course's Hugging Face dataset `MIT-OL-AI-D/cv-nlp-labN`, at a fixed tag, so a
-learner's saved copy keeps working after later uploads. Lab 2 and Lab 5 work this way. Keep that
+learner's saved copy keeps working after later uploads. Lab 2 and the final project's milestone 1 work this way. Keep that
 directory and the notebooks at their current paths so the course links and notebook setup
 continue to work.
 
