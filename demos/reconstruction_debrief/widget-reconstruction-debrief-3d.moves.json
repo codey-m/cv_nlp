@@ -1,0 +1,16 @@
+{
+  "page": "CV_NLP_Labs/demos/reconstruction_debrief/widget-reconstruction-debrief-3d.html",
+  "load_wait": 6,
+  "moves": [
+    {"read": ["label-a", "label-b"]},
+    {"key": "pair", "name": "ArrowLeft", "only3d": true, "expect_changed": ["@view"], "expect_unchanged": ["label-b", "@checks"]},
+    {"key": "pair", "name": "ArrowLeft", "only3d": true, "expect_changed": ["@view", "label-b"]},
+    {"key": "pair", "name": "ArrowLeft", "only3d": true, "expect_changed": ["@view"]},
+    {"key": "pair", "name": "ArrowDown", "only3d": true, "expect_changed": ["@view"]},
+    {"click": "side-view", "only_fallback": true, "expect_changed": ["label-b", "fb-caption"]},
+    {"read": ["label-a", "label-b"]},
+    {"key": "pair", "name": "Home", "only3d": true, "expect_restored": ["@view"], "expect_changed": ["label-b"]},
+    {"click": "side-view", "only_fallback": true, "expect_changed": ["label-b"]},
+    {"read": ["label-a", "label-b"]}
+  ]
+}

@@ -36,6 +36,10 @@ Interactives built for the courses but not yet placed in one. Each opens in the 
 
 - [Where does the point land in the image?](demos/camera_tilt/README.md): tilt a camera and watch one point move in
   its picture, in a 3D and a 2D version. Planned for Module 3, Lecture 1.
+- [How far away is far enough?](demos/dolly_zoom/README.md): back a camera away while it zooms, and watch two equal
+  blocks in its picture. Planned for Module 3, Lecture 1.
+- [Where would you look to tell them apart?](demos/reconstruction_debrief/README.md): two 3D reconstructions of one
+  photo that look the same from the camera that took it. Planned for Module 4, Lecture 4.3.
 
 ## Lab runtime notes
 

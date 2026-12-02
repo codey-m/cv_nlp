@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where would you look to tell them apart?</title>
+<!--
+  Demo, 2026-12-01. Not wired into any course; storyboard: CV_NLP/_workfiles/storyboards/m4-l3-reconstruction-debrief-widget.md.
+  Two reconstructions of Antonio's img1 from the Lab 3 port (CV_NLP/lab-design/lab3/export_debrief.py writes
+  debrief-data.json): A, the full system; B, the same solve without the contact constraints. Unclipped heights.
+  One orthographic camera drives both panels. It starts at the source camera's pose: tilt alpha below level, looking
+  along the rays, so that screen x = X and screen up = cos(a) Y + sin(a) Z (the port's pixel row, negated).
+  Scene coordinates: (x, y, z) = (X, Y, -Z), which keeps the photo unmirrored.
+  Check, written to <body>: data-source-check compares A and B projected through the starting camera at every shared
+  vertex (they must agree to 1e-4 of the frame).
+  three.js r186 (MIT) loads from the shared, pinned copy at ../../widgets/lib/three-r186 (WP-18). ES modules do not
+  load from file://, so review from the Pages link or a local server.
+-->
+<script type="importmap">{"imports":{"three":"../../widgets/lib/three-r186/three.module.min.js"}}</script>
+<style>
+  *{box-sizing:border-box}
+  :root{--ink:#182632;--mute:#374858;--line:#c2ced6;--wash:#f3f7fa;--accent:#963817}
+  body{margin:0;background:#fff;color:var(--ink);font:1rem/1.55 system-ui,sans-serif}
+  main{max-width:64rem;margin:0 auto;padding:clamp(1rem,4vw,2rem)}
+  h1{font-size:clamp(1.4rem,3vw,2rem);line-height:1.2;margin:0 0 .6rem}
+  .prompt{max-width:68ch;margin:0 0 1rem;color:var(--mute)}
+  #pair{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;touch-action:pan-y;outline:none}
+  #pair:focus-visible{outline:3px solid #1d5fb4;outline-offset:3px;border-radius:.6rem}
+  figure{margin:0;border:1px solid var(--line);border-radius:.75rem;overflow:hidden;background:#fff}
+  .gl{width:100%;aspect-ratio:374/256;background:var(--wash)}
+  .gl canvas{display:block;width:100%;height:100%}
+  figcaption{padding:.5rem .8rem .6rem;font-size:.95rem}
+  figcaption b{font-weight:700}
+  .readout{margin:.8rem 0;padding:.6rem .9rem;border:1px solid var(--line);border-radius:.6rem;font-variant-numeric:tabular-nums}
+  #fallback{display:none}
+  #fallback img{display:block;width:100%;height:auto}
+  #fallback p{color:var(--mute)}
+  .sr{position:absolute;left:-9999px}
+  #side-view{font:inherit;min-height:44px;padding:.45rem .9rem;border:1px solid #8a9694;border-radius:.45rem;background:#fff;color:var(--ink);cursor:pointer}
+  @media (max-width:40rem){#pair{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Where would you look to tell them apart?</h1>
+  <p class="prompt">Right now you are looking from the camera that took the photo, and the two reconstructions look the same. Before you turn the view: where would you move to tell them apart? <span id="how-3d">Then drag either panel to turn both, or use the arrow keys once the panels have focus. Double-click or press Home to return to the photo's camera.</span></p>
+
+  <div id="pair" tabindex="0" role="group" aria-label="Two reconstructions, turned together" aria-describedby="pair-help">
+    <figure><div class="gl" id="wrap-a"><canvas id="gl-a" role="img" aria-labelledby="label-a out-angle"></canvas></div>
+      <figcaption><b>A</b>, the full system from Lab 3<span id="label-a" class="sr"></span></figcaption></figure>
+    <figure><div class="gl" id="wrap-b"><canvas id="gl-b" role="img" aria-labelledby="label-b out-angle"></canvas></div>
+      <figcaption><b>B</b>, solved without the contact constraints<span id="label-b" class="sr"></span></figcaption></figure>
+  </div>
+  <span id="pair-help" class="sr">Arrow keys turn both reconstructions together, and Home returns to the photo's camera.</span>
+  <p class="readout" id="out-angle"></p>
+  <p id="out-status" class="sr" role="status"></p>
+
+  <div id="fallback">
+    <p>The 3D view could not start here. You can still compare the two reconstructions from two fixed viewpoints.</p>
+    <img id="fb-img" src="img1_pair_source.png" aria-labelledby="fb-caption label-a label-b" style="display:block;width:100%;height:auto">
+    <p id="fb-caption">A on the left and B on the right, seen from the camera that took the photo.</p>
+    <button type="button" id="side-view" aria-pressed="false">Show them from the side</button>
+  </div>
+</main>
+
+<script type="module">
+// Shared layer: aid-scene v1 (start with fallback, orbit with Home/double-click reset, check summary).
+// Move script: widget-reconstruction-debrief-3d.moves.json.
+import {start as startScene, orbit, check} from "../../widgets/lib/aid-scene-v1/aid-scene.js";
+let THREE, OrbitControls;
+const $ = id => document.getElementById(id);
+// Text equivalents follow the view (WP-6), so nothing is described before the learner has turned away from the photo.
+const DESC = {
+  same: "From the camera that took the photo, reconstructions A and B look the same as the photo and as each other.",
+  A: "Reconstruction A, the full system. Turned this far from the photo's camera, the stairs, the box and the cube stand on the table.",
+  B: "Reconstruction B, without the contact constraints. Turned this far from the photo's camera, the blocks keep their shapes, but their bases sit well below the table: about 44 units for the stairs and the box and 27 for the cube."
+};
+const DESCRIBE_FROM = 15;   // degrees from the source view before the difference is described
+
+function decode(b64, n) {
+  const bin = atob(b64), buf = new ArrayBuffer(bin.length), u8 = new Uint8Array(buf);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const f = new Float32Array(buf); if (f.length !== n) throw new Error("bad data length"); return f;
+}
+
+function grid(d, run) {
+  const n = d.rows * d.cols;
+  return {X: decode(d[run].X, n), Y: decode(d[run].Y, n), Z: decode(d[run].Z, n)};
+}
+
+// Display rule: one set of triangles shared by A and B. A triangle is drawn only if every edge is at most MAX_EDGE
+// long in both reconstructions. Long triangles bridge a depth jump between neighbouring pixels and draw as streaks
+// along the camera rays; a true block face rises about 2.4 units between sampled rows, well under the limit. Sharing
+// the triangles keeps the two panels identical from the photo's camera, which is the page's premise. Measurements
+// never use this mesh.
+const MAX_EDGE = 8;
+function sharedIndex(d, grids) {
+  const R = d.rows, C = d.cols, idx = [];
+  const good = (g, i) => Number.isFinite(g.Z[i]);
+  const near = (g, i, j) => Math.hypot(g.X[i] - g.X[j], g.Y[i] - g.Y[j], g.Z[i] - g.Z[j]) <= MAX_EDGE;
+  const ok = (i, j, k) => grids.every(g => good(g, i) && good(g, j) && good(g, k) && near(g, i, j) && near(g, j, k) && near(g, i, k));
+  let dropped = 0;
+  for (let r = 0; r < R - 1; r++) for (let c = 0; c < C - 1; c++) {
+    const a = r * C + c, b = a + 1, e = a + C, f = e + 1;
+    for (const [i, j, k] of [[a, e, b], [b, e, f]]) {
+      if (ok(i, j, k)) idx.push(i, j, k);
+      else if (grids.every(g => good(g, i) && good(g, j) && good(g, k))) dropped++;
+    }
+  }
+  document.body.dataset.droppedTriangles = String(dropped);
+  return idx;
+}
+
+function surface(d, g, idx, tex) {
+  const R = d.rows, C = d.cols, n = R * C;
+  const pos = new Float32Array(3 * n), uv = new Float32Array(2 * n);
+  for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+    const i = r * C + c;
+    pos[3 * i] = g.X[i]; pos[3 * i + 1] = g.Y[i]; pos[3 * i + 2] = -g.Z[i];
+    uv[2 * i] = d.u[c]; uv[2 * i + 1] = 1 - d.v[r];
+  }
+  for (let i = 0; i < 3 * n; i++) if (!Number.isFinite(pos[i])) pos[i] = 0;   // unused vertices; never indexed
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  return {mesh: new THREE.Mesh(geo, new THREE.MeshBasicMaterial({map: tex, side: THREE.DoubleSide})), ...g};
+}
+
+let renderers = [], scenes = [], cam, controls, srcDir, surf = {};
+function draw() { renderers.forEach((r, i) => r.render(scenes[i], cam)); }
+function resize() {
+  for (const [r, w] of [[renderers[0], $("wrap-a")], [renderers[1], $("wrap-b")]]) {
+    r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); r.setSize(w.clientWidth, w.clientHeight, false);
+  }
+  draw();
+}
+function viewAngle() { const dir = new THREE.Vector3(); cam.getWorldDirection(dir); return Math.round(THREE.MathUtils.radToDeg(dir.angleTo(srcDir))); }
+function angleText() {
+  const deg = viewAngle();
+  return deg === 0 ? "View: from the camera that took the photo." : `View: turned ${deg}° away from the camera that took the photo.`;
+}
+// The descriptions are the same in 3D and in the fallback; only what reveals them differs (D-107, WP-20).
+function describe(far) {
+  $("label-a").textContent = far ? DESC.A : DESC.same;
+  $("label-b").textContent = far ? DESC.B : DESC.same;
+}
+function update(announce) {
+  draw();
+  const t = angleText(); $("out-angle").textContent = t;
+  describe(viewAngle() >= DESCRIBE_FROM);
+  if (announce) $("out-status").textContent = t;
+}
+
+async function build(lib) {
+  ({THREE, OrbitControls} = lib);
+  const d = await (await fetch("debrief-data.json")).json();
+  const tex = await new THREE.TextureLoader().loadAsync("img1_256.png");
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const grids = {A: grid(d, "A"), B: grid(d, "B")}, idx = sharedIndex(d, [grids.A, grids.B]);
+  for (const [k, cv] of [["A", $("gl-a")], ["B", $("gl-b")]]) {
+    const s = new THREE.Scene(); s.background = new THREE.Color("#f3f7fa");
+    surf[k] = surface(d, grids[k], idx, tex); s.add(surf[k].mesh); scenes.push(s);
+    renderers.push(new THREE.WebGLRenderer({canvas: cv, antialias: true}));
+  }
+  // The source camera: orthographic, tilted alpha below level, framing the photo exactly (with a margin).
+  const a = THREE.MathUtils.degToRad(d.alpha_deg), s = Math.sin(a), c = Math.cos(a);
+  const halfW = 374 / 2 * 1.06, halfH = 256 / 2 * 1.06;
+  cam = new THREE.OrthographicCamera(-halfW, halfW, halfH, -halfH, 1, 3000);
+  // World up gives the same screen up at this pose (Y projected on the image plane is along (0, c, -s)), and makes
+  // the orbit turn about the vertical, so the table stays level as the view turns.
+  cam.up.set(0, 1, 0); cam.position.set(0, 900 * s, 900 * c); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true);
+  srcDir = new THREE.Vector3(); cam.getWorldDirection(srcDir);
+  const srcPos = cam.position.clone();
+
+  // Check: A and B through the starting camera, vertex by vertex.
+  let worst = 0; const p = new THREE.Vector3(), q = new THREE.Vector3();
+  for (let i = 0; i < d.rows * d.cols; i++) {
+    if (!Number.isFinite(surf.A.Z[i]) || !Number.isFinite(surf.B.Z[i])) continue;
+    p.set(surf.A.X[i], surf.A.Y[i], -surf.A.Z[i]).project(cam);
+    q.set(surf.B.X[i], surf.B.Y[i], -surf.B.Z[i]).project(cam);
+    worst = Math.max(worst, Math.abs(p.x - q.x), Math.abs(p.y - q.y));
+  }
+  check("source", worst < 1e-4, String(worst));
+
+  // Home and a double-click return to the photo's camera; the orbit turns about the vertical.
+  ({controls} = orbit(THREE, OrbitControls, cam, $("pair"), {
+    position: srcPos.toArray(), target: [0, 0, 0], up: [0, 1, 0], polar: [0.05, Math.PI - 0.05], zoom: {min: 0.6, max: 3},
+    onChange: () => update(false), onEnd: () => update(true),
+  }));
+  new ResizeObserver(resize).observe($("wrap-a"));
+  resize(); update(false);
+  addEventListener("pagehide", () => { controls.dispose(); renderers.forEach(r => r.dispose()); });
+}
+
+// The fallback starts on the photo's camera, like the 3D view, and reveals the side pair only when asked (WP-20).
+function fallback() {
+  $("pair").style.display = "none"; $("out-angle").style.display = "none";
+  $("fallback").style.display = "block";
+  $("how-3d").textContent = "Then show them from the side to check.";   // the page's instructions match what this mode can do (WP-10)
+  describe(false);
+  const btn = $("side-view");
+  btn.onclick = () => {
+    const side = btn.getAttribute("aria-pressed") !== "true";
+    btn.setAttribute("aria-pressed", String(side));
+    btn.textContent = side ? "Show them from the photo's camera" : "Show them from the side";
+    $("fb-img").src = side ? "img1_pair_side.png" : "img1_pair_source.png";
+    $("fb-caption").textContent = side ? "A on the left and B on the right, seen from the side." : "A on the left and B on the right, seen from the camera that took the photo.";
+    describe(side);
+    $("out-status").textContent = $("fb-caption").textContent;
+  };
+}
+await startScene({lib: "../../widgets/lib/three-r186/", canvases: [$("gl-a"), $("gl-b")], fallback, build});
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "page": "CV_NLP_Labs/demos/dolly_zoom/widget-dolly-zoom-3d.html",
+  "moves": [
+    {"read": ["out-near", "out-far", "out-ratio"]},
+    {"key": "gl-view", "name": "ArrowLeft", "only3d": true, "expect_changed": ["@view"], "expect_unchanged": ["out-ratio", "@checks"]},
+    {"key": "gl-view", "name": "ArrowUp", "only3d": true, "expect_changed": ["@view"], "expect_unchanged": ["out-ratio"]},
+    {"key": "gl-view", "name": "Home", "only3d": true, "expect_restored": ["@view"], "expect_unchanged": ["out-ratio"]},
+    {"set": "dist", "value": 20, "expect_changed": ["out-ratio", "out-far"], "expect_unchanged": ["@nearHeight"]},
+    {"read": ["out-near", "out-far", "out-ratio"]},
+    {"set": "dist", "value": 40, "expect_changed": ["out-ratio"], "expect_unchanged": ["@nearHeight"]},
+    {"read": ["out-near", "out-far", "out-ratio"]}
+  ]
+}

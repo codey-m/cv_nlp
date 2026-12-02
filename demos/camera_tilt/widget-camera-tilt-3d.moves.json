@@ -1,0 +1,13 @@
+{
+  "page": "CV_NLP_Labs/demos/camera_tilt/widget-camera-tilt-3d.html",
+  "moves": [
+    {"read": ["out-formula", "out-move"]},
+    {"set": "tilt", "value": 45, "expect_changed": ["out-formula"]},
+    {"read": ["out-formula", "out-move"]},
+    {"key": "gl", "name": "ArrowLeft", "only3d": true, "expect_changed": ["@view"], "expect_unchanged": ["out-formula", "@checks"]},
+    {"key": "gl", "name": "ArrowUp", "only3d": true, "expect_changed": ["@view"], "expect_unchanged": ["out-formula"]},
+    {"key": "gl", "name": "Home", "only3d": true, "expect_restored": ["@view"], "expect_unchanged": ["out-formula"]},
+    {"set": "tilt", "value": 70, "expect_changed": ["out-formula"]},
+    {"read": ["out-formula", "out-move"]}
+  ]
+}

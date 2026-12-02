@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How far away is far enough?</title>
+<!--
+  Demo, 2026-12-01. Not wired into any course; storyboard: CV_NLP/_workfiles/storyboards/m3-l1-dolly-zoom-widget.md.
+  Two cameras, kept apart on purpose:
+    viewCam   the learner's camera. OrbitControls moves it. It changes what they see, never a measurement.
+    lessonCam the camera in the lesson, a level perspective camera. Only the distance slider moves it, and its
+              focal length follows so the near block's marked edge keeps the same image height (f = K * Z).
+  Measurement: Module 3 Lecture 1 deck, y = f Y / Z. Image units: the picture's half-height is 1.
+  Height is measured on one marked vertical edge per block (the face toward the camera), at depth Z and Z + D.
+  Checks, written by aid-scene's check() and summarised in data-checks on <body>:
+    data-check-projection  lessonCam's own projection of both marked edges against f/Z and f/(Z+D)
+    data-check-sweep       every slider value: near height constant, ratio rising from 0.5 and below 1 (WP-8)
+  three.js r186 (MIT) loads from the shared, pinned copy at ../../widgets/lib/three-r186 (WP-18), never a CDN. ES modules
+  do not load from file://, so review this widget from its Pages link or a local server.
+-->
+<script type="importmap">{"imports":{"three":"../../widgets/lib/three-r186/three.module.min.js"}}</script>
+<style>
+  *{box-sizing:border-box}
+  :root{--ink:#182632;--mute:#374858;--line:#c2ced6;--wash:#f3f7fa;--accent:#963817;--near:#1d5fb4;--cam:#243946}
+  body{margin:0;background:#fff;color:var(--ink);font:1rem/1.55 system-ui,sans-serif}
+  main{max-width:60rem;margin:0 auto;padding:clamp(1rem,4vw,2rem)}
+  h1{font-size:clamp(1.4rem,3vw,2rem);line-height:1.2;margin:0 0 .6rem;text-wrap:balance}
+  .prompt{max-width:66ch;margin:0 0 1rem;color:var(--mute)}
+  .views{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:1rem}
+  figure{margin:0;border:1px solid var(--line);border-radius:.75rem;overflow:hidden;background:#fff}
+  .gl{position:relative;width:100%;aspect-ratio:4/3;background:var(--wash)}
+  .gl canvas{display:block;width:100%;height:100%}
+  #ruler{position:absolute;inset:0;width:100%;height:100%;background:none;pointer-events:none}
+  #fallback{display:none;color:var(--mute)}
+  #fallback p{margin:0;padding:.8rem .9rem}
+  svg{display:block;width:100%;height:auto;background:var(--wash)}
+  svg text{font:13px system-ui,sans-serif;fill:var(--ink)}
+  figcaption{padding:.6rem .9rem .8rem;font-size:.95rem}
+  figcaption b{display:block;font-size:1.05rem}
+  .controls{display:flex;flex-wrap:wrap;gap:.3rem .8rem;align-items:center;margin:1rem 0 .4rem;padding:.6rem .9rem;border:1px solid var(--line);border-radius:.6rem}
+  .controls label{font-weight:700}
+  .controls input[type=range]{flex:1 1 12rem;min-width:8rem;accent-color:var(--accent)}
+  .controls span{font-variant-numeric:tabular-nums;min-width:4.5em}
+  :focus-visible{outline:3px solid #1d5fb4;outline-offset:2px}
+  .readout{margin:.4rem 0;padding:.7rem .9rem;border:1px solid var(--line);border-radius:.6rem;font-variant-numeric:tabular-nums}
+  .readout p{margin:.15rem 0}
+  .readout .ratio{font-weight:700}
+  details{margin-top:.8rem}
+  table{border-collapse:collapse;font-variant-numeric:tabular-nums}
+  th,td{padding:.3rem .7rem;border-bottom:1px solid var(--line);text-align:right}
+  th:first-child,td:first-child{text-align:left}
+  .sr{position:absolute;left:-9999px}
+  @media (max-width:40rem){.views{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+  <h1>How far away is far enough?</h1>
+  <p class="prompt">The two blocks are the same size, and the far block starts at half the near block's height in the picture. As the camera backs away and zooms in, what happens to the far block in the picture: does it shrink, stay the same, or grow toward the near block's height? Decide, then move the camera and check. Drag the scene to look at it from any side. That never changes the picture.</p>
+
+  <div class="views">
+    <figure>
+      <div class="gl" id="view-wrap"><canvas id="gl-view" role="img" tabindex="0" aria-labelledby="scene-label" aria-describedby="scene-help"></canvas></div>
+      <div id="fallback"><p>The 3D view could not start here. A view from above, the picture and the numbers below still work.</p><svg id="top" viewBox="0 0 360 200" role="img" aria-labelledby="scene-label"></svg></div>
+      <figcaption><b>The scene</b>The dark camera takes the picture, and the thin lines show what it can see. Each block has one marked edge on the face toward the camera. Drag to turn the scene, or use the arrow keys when it has focus. Double-click it or press Home to return to the starting view.<span id="scene-help" class="sr">Arrow keys turn the scene, and Home returns to the starting view. The distance slider is below the views.</span><span id="scene-label" class="sr"></span></figcaption>
+    </figure>
+    <figure>
+      <div class="gl" id="pic-wrap"><canvas id="gl-pic" role="img" aria-labelledby="pic-label"></canvas><svg id="ruler" viewBox="-1.3333 -1 2.6667 2" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+      <svg id="pic-svg" viewBox="0 0 200 150" role="img" aria-labelledby="pic-label" style="display:none"></svg>
+      <figcaption><b>The picture</b>What the camera sees. The blue edge is on the near block and the orange edge on the far block. The dashed lines mark the near edge's height, and the ruler at the left measures picture height.<span id="pic-label" class="sr"></span></figcaption>
+    </figure>
+  </div>
+
+  <div class="controls">
+    <label for="dist">Camera distance to the near block</label>
+    <input id="dist" type="range" min="2" max="40" step="0.5" value="2" aria-describedby="out-status">
+    <span id="dist-value" aria-hidden="true">2.0 units</span>
+  </div>
+  <div class="readout">
+    <p>Blocks 1 unit tall, D = 2 units apart. Picture height y = f Y / Z, with Z the distance from the camera.</p>
+    <p id="out-f"></p>
+    <p id="out-near"></p>
+    <p id="out-far"></p>
+    <p id="out-ratio" class="ratio"></p>
+  </div>
+  <p id="out-status" class="sr" role="status"></p>
+
+  <details>
+    <summary>The two heights at five distances, as a table</summary>
+    <table>
+      <caption class="sr">Picture heights of the marked edges at five camera distances</caption>
+      <thead><tr><th scope="col">Distance Z</th><th scope="col">f</th><th scope="col">Near edge</th><th scope="col">Far edge</th><th scope="col">Far / near</th></tr></thead>
+      <tbody id="table-body"></tbody>
+    </table>
+  </details>
+</main>
+
+<script type="module">
+// Shared layer: aid-scene v1 (start with fallback, orbit with Home/double-click reset, labels, check summary).
+// Move script: widget-dolly-zoom-3d.moves.json.
+import {start as startScene, orbit, label, check} from "../../widgets/lib/aid-scene-v1/aid-scene.js";
+let THREE, OrbitControls, publishView = () => {};
+
+/* ---------- The model (shared by the 3D scene, the fallback, the readout and the checks) ---------- */
+const D = 2, BLOCK = 1, K = 0.8;            // K: the near edge fills 0.8 of the picture's half-height
+const CAM_Y = BLOCK / 2;                     // a level camera at the blocks' mid-height
+const focal = Z => K * Z;                    // the zoom that holds the near block fixed
+const heights = Z => {const f = focal(Z); return {f, near: f * BLOCK / Z, far: f * BLOCK / (Z + D)}};
+const fmt = (v, d = 2) => v.toFixed(d);
+const NS = "http://www.w3.org/2000/svg";
+const svgEl = (tag, attrs, parent, text) => {
+  const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (text != null) n.textContent = text;
+  if (parent) parent.appendChild(n);
+  return n;
+};
+
+/* ---------- 3D ---------- */
+const viewWrap = document.getElementById("view-wrap"), picWrap = document.getElementById("pic-wrap");
+const viewCanvas = document.getElementById("gl-view"), picCanvas = document.getElementById("gl-pic");
+let viewR = null, picR = null, scene, viewCam, controls, lessonCam, camBody, frustum, edgeNear, edgeFar;
+const NEAR_X = -0.75, FAR_X = 0.75;          // the far block sits to the side so it is never hidden
+
+const makeLabel = (text, color) => label(THREE, text, color, 2.56, "#f3f7fa");   // 2.56 keeps the earlier text height
+function block(x, zFront, edgeColor, edgeX) {
+  const g = new THREE.Group();
+  const geo = new THREE.BoxGeometry(BLOCK, BLOCK, BLOCK);
+  const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({color: 0xc9d6de}));
+  m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({color: 0x526677})));
+  m.position.set(x, BLOCK / 2, zFront - BLOCK / 2); g.add(m);
+  // The marked edge: a thin bar on the front face, at depth zFront.
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.07, BLOCK, 0.02), new THREE.MeshBasicMaterial({color: edgeColor}));
+  bar.position.set(edgeX, BLOCK / 2, zFront + 0.011); bar.userData.z = zFront; g.add(bar);   // drawn just proud of the face; measured at the face
+  scene.add(g); return bar;
+}
+
+function buildScene() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color("#f3f7fa");
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8fa3b1, 2.2));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(3, 6, 4); scene.add(sun);
+  const grid = new THREE.GridHelper(120, 120, 0xa9b8c2, 0xd3dce2); grid.position.z = -30; scene.add(grid);
+
+  edgeNear = block(NEAR_X, 0, 0x1d5fb4, NEAR_X + BLOCK / 2 - 0.05);
+  edgeFar = block(FAR_X, -D, 0x963817, FAR_X - BLOCK / 2 + 0.05);
+  const ln = makeLabel("near", "#1d5fb4"); ln.position.set(NEAR_X, BLOCK + 0.45, -0.5); scene.add(ln);
+  const lf = makeLabel("far", "#963817"); lf.position.set(FAR_X, BLOCK + 0.45, -D - 0.5); scene.add(lf);
+
+  lessonCam = new THREE.PerspectiveCamera(60, 4 / 3, 0.1, 100);
+  // The camera body and its view lines live on layer 1, which only the learner's camera renders.
+  camBody = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(.55, .4, .5), new THREE.MeshLambertMaterial({color: 0x243946}));
+  const lens = new THREE.Mesh(new THREE.CylinderGeometry(.13, .18, .3, 20).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({color: 0x5b7385}));
+  lens.position.z = -.38; camBody.add(body, lens);
+  const cl = makeLabel("camera", "#243946"); cl.position.set(0, .6, 0); camBody.add(cl);
+  camBody.traverse(o => o.layers.set(1)); scene.add(camBody);
+  frustum = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({color: 0x243946}));
+  frustum.layers.set(1); scene.add(frustum);
+
+  viewCam = new THREE.PerspectiveCamera(40, 4 / 3, 0.1, 400);
+  viewCam.layers.enable(1);
+  viewDir.set(1, 0.55, 0.75).normalize();
+  // The framing follows the slider, so Home returns to the default direction at the current distance.
+  let pub;
+  ({controls, publish: pub} = orbit(THREE, OrbitControls, viewCam, viewCanvas, {
+    polar: [0.2, Math.PI / 2 - 0.03], onChange: drawView,
+    home: () => { lastSpan = 0; frameView(+slider.value); },
+  }));
+  publishView = pub;
+}
+
+const viewDir = {x: 0, y: 0, z: 0, set(x, y, z) {this.x = x; this.y = y; this.z = z; return this}, normalize() {const l = Math.hypot(this.x, this.y, this.z); this.x /= l; this.y /= l; this.z /= l; return this}};
+let lastSpan = 0;
+function frameView(Z) {
+  // Keep the learner's direction; move back just far enough to keep the camera and both blocks in view.
+  const span = Z + D + 1;
+  const off = viewCam.position.clone().sub(controls.target);
+  const dir = lastSpan ? off.normalize() : new THREE.Vector3(viewDir.x, viewDir.y, viewDir.z);
+  controls.target.set(0, 0.5, (Z - D - 1) / 2);
+  viewCam.position.copy(controls.target).add(dir.multiplyScalar(span * 1.25 + 3));
+  controls.update(); lastSpan = span; publishView();
+}
+
+function poseLesson(Z) {
+  const {f} = heights(Z);
+  lessonCam.position.set(0, CAM_Y, Z);
+  lessonCam.lookAt(0, CAM_Y, -1e3);
+  lessonCam.fov = 2 * Math.atan(1 / f) * 180 / Math.PI;   // picture half-height 1 in image units
+  lessonCam.near = 0.05; lessonCam.far = Z + D + 3;
+  lessonCam.updateProjectionMatrix(); lessonCam.updateMatrixWorld(true);
+  camBody.position.copy(lessonCam.position);
+  // View lines: from the lens to the four corners of the view at the far block's depth plus one.
+  const L = Z + D + 1, hy = L / f, hx = hy * 4 / 3, c = lessonCam.position;
+  const corners = [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]].map(([x, y]) => [x, CAM_Y + y, Z - L]);
+  const pts = [];
+  corners.forEach((q, i) => { pts.push(c.x, c.y, c.z, ...q); pts.push(...q, ...corners[(i + 1) % 4]); });
+  frustum.geometry.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+  frustum.geometry.computeBoundingSphere();
+}
+// The lesson camera's own projection of a marked edge: its height in image units (NDC y spans the half-height 1).
+function edgeHeight(bar) {
+  const x = bar.position.x, z = bar.userData.z, a = new THREE.Vector3(x, 0, z).project(lessonCam), b = new THREE.Vector3(x, BLOCK, z).project(lessonCam);
+  return b.y - a.y;
+}
+
+function drawView() { if (viewR) viewR.render(scene, viewCam); }
+function drawPic() { if (picR) picR.render(scene, lessonCam); }
+function resize() {
+  for (const [r, wrap, cam] of [[viewR, viewWrap, viewCam], [picR, picWrap, null]]) {
+    if (!r) continue;
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    r.setSize(wrap.clientWidth, wrap.clientHeight, false);
+    if (cam) { cam.aspect = wrap.clientWidth / wrap.clientHeight; cam.updateProjectionMatrix(); }
+  }
+  drawView(); drawPic();
+}
+
+/* ---------- Ruler over the picture, in image units (half-height 1) ---------- */
+// The camera is level at the blocks' mid-height, so each marked edge spans -h/2 to h/2 about the picture's centre line.
+{
+  const r = document.getElementById("ruler"), near = heights(2).near;
+  const nonScaling = {"vector-effect": "non-scaling-stroke"};
+  for (const y of [-near / 2, near / 2]) svgEl("line", {x1: -1.3333, y1: -y, x2: 1.3333, y2: -y, stroke: "#1d5fb4", "stroke-width": 1.5, "stroke-dasharray": "6 5", ...nonScaling}, r);
+  svgEl("line", {x1: -1.22, y1: near / 2, x2: -1.22, y2: -near / 2, stroke: "#182632", "stroke-width": 2, ...nonScaling}, r);
+  for (let k = 0; k <= 4; k++) {
+    const y = near / 2 - k * near / 4;
+    svgEl("line", {x1: -1.22, y1: y, x2: k % 2 ? -1.17 : -1.12, y2: y, stroke: "#182632", "stroke-width": 2, ...nonScaling}, r);
+  }
+}
+
+/* ---------- Fallback: a view from above and a drawn picture, from the same model ---------- */
+const top = document.getElementById("top"), picSvg = document.getElementById("pic-svg");
+const topDyn = svgEl("g", {}, top), picDyn = svgEl("g", {}, picSvg);
+function drawFallback(Z) {
+  const {f, near, far} = heights(Z), s = 300 / (Z + D + 2), zx = z => 30 + (z + D + 1) * s, xx = x => 100 - x * Math.min(s, 30);
+  topDyn.replaceChildren();
+  svgEl("text", {x: 10, y: 18}, topDyn, "From above");
+  svgEl("rect", {x: zx(-1) , y: xx(NEAR_X) - 10, width: Math.max(2, s), height: 20, fill: "#c9d6de", stroke: "#1d5fb4"}, topDyn);
+  svgEl("rect", {x: zx(-D - 1), y: xx(FAR_X) - 10, width: Math.max(2, s), height: 20, fill: "#c9d6de", stroke: "#963817"}, topDyn);
+  svgEl("circle", {cx: zx(Z), cy: 100, r: 7, fill: "#243946"}, topDyn);
+  svgEl("text", {x: Math.min(zx(Z) - 20, 300), y: 130}, topDyn, "camera");
+  picDyn.replaceChildren();
+  const cy = 75, u = 60;
+  svgEl("line", {x1: 80, y1: cy - u * near / 2, x2: 80, y2: cy + u * near / 2, stroke: "#1d5fb4", "stroke-width": 6}, picDyn);
+  svgEl("line", {x1: 120, y1: cy - u * far / 2, x2: 120, y2: cy + u * far / 2, stroke: "#963817", "stroke-width": 6}, picDyn);
+  svgEl("text", {x: 62, y: 145}, picDyn, "near"); svgEl("text", {x: 108, y: 145}, picDyn, "far");
+}
+let fallbackOn = false;
+function enterFallback() {
+  if (fallbackOn) return; fallbackOn = true; viewR = picR = null;
+  viewWrap.style.display = "none"; picWrap.style.display = "none";
+  document.getElementById("fallback").style.display = "block"; picSvg.style.display = "block";
+  document.getElementById("view-wrap").parentElement.querySelector("figcaption").firstChild.nextSibling.textContent = "The camera and the two blocks seen from above. The camera looks along the line toward the blocks.";
+  document.getElementById("pic-wrap").parentElement.querySelector("figcaption").firstChild.nextSibling.textContent = "The two marked edges as the camera sees them, blue for the near block and orange for the far one.";
+  update(false);
+}
+
+/* ---------- Page wiring ---------- */
+const slider = document.getElementById("dist");
+let maxErr = 0;
+function update(announce) {
+  const Z = +slider.value, h = heights(Z), ratio = h.far / h.near;
+  if (viewR) {
+    poseLesson(Z); frameView(Z);
+    const errN = Math.abs(edgeHeight(edgeNear) - h.near), errF = Math.abs(edgeHeight(edgeFar) - h.far);
+    maxErr = Math.max(maxErr, errN, errF);
+    check("projection", maxErr < 1e-6, String(maxErr));
+    drawView(); drawPic();
+  } else if (fallbackOn) drawFallback(Z);
+  document.getElementById("dist-value").textContent = fmt(Z, 1) + " units";
+  slider.setAttribute("aria-valuetext", fmt(Z, 1) + " units");
+  document.getElementById("out-f").textContent = `Camera ${fmt(Z, 1)} units from the near block, so the far block is ${fmt(Z + D, 1)} away. Focal length f = ${fmt(h.f)}.`;
+  document.getElementById("out-near").textContent = `Near edge: f × 1 / ${fmt(Z, 1)} = ${fmt(h.near)}`;
+  document.getElementById("out-far").textContent = `Far edge: f × 1 / ${fmt(Z + D, 1)} = ${fmt(h.far)}`;
+  document.getElementById("out-ratio").textContent = `Far edge / near edge = ${fmt(ratio, 3)}`;
+  document.body.dataset.nearHeight = fmt(h.near, 4);   // the lesson's invariant, for the move script (@nearHeight)
+  const label = `Camera ${fmt(Z, 1)} units from the near block. In the picture the near edge is ${fmt(h.near)} tall and the far edge ${fmt(h.far)}, a ratio of ${fmt(ratio, 3)}.`;
+  document.getElementById("scene-label").textContent = `3D scene: two equal blocks 2 units apart and a level camera. ${label}`;
+  document.getElementById("pic-label").textContent = label;
+  if (announce) document.getElementById("out-status").textContent = label;
+}
+slider.addEventListener("input", () => update(false));
+slider.addEventListener("change", () => update(true));
+
+const body = document.getElementById("table-body");
+[2, 5, 10, 20, 40].forEach(Z => {
+  const h = heights(Z), tr = document.createElement("tr");
+  tr.innerHTML = `<th scope="row">${Z}</th><td>${fmt(h.f)}</td><td>${fmt(h.near)}</td><td>${fmt(h.far)}</td><td>${fmt(h.far / h.near, 3)}</td>`;
+  body.appendChild(tr);
+});
+
+// WP-8: every slider value, from the model.
+{
+  let ok = true, prev = 0;
+  for (let Z = +slider.min; Z <= +slider.max + 1e-9; Z += +slider.step) {
+    const h = heights(Z), r = h.far / h.near;
+    if (Math.abs(h.near - K) > 1e-3 * K || r <= prev || r >= 1) ok = false;
+    if (Z === +slider.min && Math.abs(r - 0.5) > 1e-12) ok = false;
+    prev = r;
+  }
+  check("sweep", ok);
+}
+
+await startScene({
+  lib: "../../widgets/lib/three-r186/",
+  canvases: [viewCanvas, picCanvas],
+  fallback: enterFallback,
+  build: lib => {
+    ({THREE, OrbitControls} = lib);
+    viewR = new THREE.WebGLRenderer({canvas: viewCanvas, antialias: true});
+    picR = new THREE.WebGLRenderer({canvas: picCanvas, antialias: true});
+    buildScene();
+    new ResizeObserver(resize).observe(viewWrap);
+    update(false); resize();
+    // Run the projection check across the whole slider once, then return to the start.
+    for (let Z = +slider.min; Z <= +slider.max; Z += +slider.step) { slider.value = Z; update(false); }
+    slider.value = slider.min; lastSpan = 0; update(false);
+    addEventListener("pagehide", () => { controls.dispose(); viewR && viewR.dispose(); picR && picR.dispose(); });
+  },
+});
+update(false);
+</script>
+</body>
+</html>

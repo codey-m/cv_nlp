@@ -1,0 +1,14 @@
+/* aid-scene v1 tokens: the scene grammar shared across courses. Typography and page chrome stay with each course.
+   A widget sets --course-tone and --course-accent; the roles below follow from them. */
+:root {
+  --aid-kept: var(--course-tone, #245a7a);      /* what the view keeps, or the quantity being measured */
+  --aid-hidden: #8a9694;                        /* what it hides or loses: always neutral */
+  --aid-probe: var(--course-accent, #963817);   /* the measuring object: lesson camera, cut plane, line of sight */
+  --aid-alert: #b3261e;                         /* a sign that changes the verdict; pair with a shape or label */
+  --aid-focus: #1d5fb4;
+}
+.aid-sr { position: absolute; left: -9999px; }
+:focus-visible { outline: 3px solid var(--aid-focus); outline-offset: 2px; }
+/* The learner's own record is solid; the reference answer is dashed. */
+.aid-record { border-style: solid; }
+.aid-reference { border-style: dashed; }
