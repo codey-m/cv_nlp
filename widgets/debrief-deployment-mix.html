@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Change the deployment mix</title>
+<!--
+  Wired 2026-12-29: linked from the solution of the 1x PS1 NegBench case (make_case.py). Source of truth: 6.4600.1x/static/debrief-deployment-mix.html, with its review
+  copy in _workfiles/widgets/; docs/publish_widgets.py hosts it. The trial snapshot is
+  _workfiles/assignment-widget-pilots/negbench-mix.html in AID_MM. Assignment widget pilot suite, Wave 3: Multimodal AI 1x PS1 NegBench case, in its
+  debrief after the solution. Two fictional flaggers with fixed accuracies by report type (single-finding 90% and
+  84%, mixed 50% and 80%). The learner sets the share of mixed reports in 5-point steps; counts are expected counts
+  out of 1000 reports, which are whole numbers at every setting (checked). Scope: an accuracy decision in a made-up
+  example, under these rates only.
+  Load-time self-check: subgroup rates never change, overall accuracy is the mix-weighted average, 90 vs 84 at 0%,
+  70 vs 82 at 50%, every expected count is whole, and the transfer's pooled rates; writes data-checks="ok".
+-->
+<style>
+  *{box-sizing:border-box}
+  :root{--ink:#182632;--mute:#3d4f5c;--line:#c5d0d6;--pick:#A31F34;--focus:#1d5fb4}
+  body{margin:0;background:#fff;color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+  main{max-width:56rem;margin:0 auto;padding:clamp(.8rem,3vw,1.4rem)}
+  h1{font-size:clamp(1.3rem,3vw,1.7rem);line-height:1.2;margin:0 0 .4rem}
+  h2{font-size:1.08rem;margin:1.1rem 0 .35rem}
+  p{margin:.4rem 0;max-width:70ch}
+  .tw{overflow-x:auto;max-width:100%}
+  table{border-collapse:collapse;margin:.5rem 0;font-size:.95rem}
+  th,td{border:1px solid var(--line);padding:.3rem .65rem;text-align:right}
+  th[scope=row]{text-align:left}
+  caption{text-align:left;font-weight:600;padding-bottom:.2rem}
+  tr.total th,tr.total td{border-top:3px solid var(--ink);font-weight:700}
+  button{font:inherit;min-height:44px;padding:.35rem .9rem;border-radius:.45rem;border:1px solid var(--pick);background:#fff;color:var(--pick);cursor:pointer}
+  button.primary{background:var(--pick);color:#fff}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+  fieldset{border:1px solid var(--line);border-radius:.6rem;padding:.5rem .8rem;margin:.6rem 0}
+  legend{font-weight:600;padding:0 .3rem}
+  .opts{display:flex;flex-wrap:wrap;gap:.3rem 1.2rem}
+  .opts label{display:inline-flex;align-items:center;gap:.4rem;min-height:44px}
+  .row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.4rem 0}
+  input[type=range]{width:min(100%,24rem);min-height:44px}
+  textarea{font:inherit;width:100%;max-width:40rem;min-height:4.5rem;padding:.4rem;border:1px solid var(--line);border-radius:.4rem}
+  .card{border:1px solid var(--line);border-radius:.6rem;padding:.5rem .8rem;margin:.5rem 0}
+  .note{color:var(--mute);font-size:.92rem}
+  @media (max-width:560px){th,td{padding:.25rem .4rem;font-size:.88rem}}
+  .sr{position:absolute;left:-9999px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>Change the deployment mix</h1>
+  <p>Two automated flaggers read clinical reports and flag the ones that mention a finding. Some reports describe a
+    single finding; mixed reports also mention findings that are absent. Each flagger's accuracy on each kind of
+    report is fixed below. These are made-up numbers for an accuracy decision.</p>
+  <div class="tw"><table>
+    <caption>Accuracy by kind of report (fixed)</caption>
+    <thead><tr><th scope="col">Kind of report</th><th scope="col">Flagger 1</th><th scope="col">Flagger 2</th></tr></thead>
+    <tbody id="rates"></tbody>
+  </table></div>
+
+  <fieldset id="predict">
+    <legend>Predict: if half of the reports are mixed, which flagger is more accurate overall?</legend>
+    <div class="opts">
+      <label><input type="radio" id="pr-1" name="pr" value="1"> Flagger 1</label>
+      <label><input type="radio" id="pr-2" name="pr" value="2"> Flagger 2</label>
+      <label><input type="radio" id="pr-tie" name="pr" value="tie"> They tie</label>
+    </div>
+    <div class="row"><button id="lock" class="primary" disabled>Lock in my prediction</button></div>
+  </fieldset>
+
+  <section id="mix" hidden>
+    <h2>Set the share of mixed reports</h2>
+    <label for="m">Mixed reports: <b id="m-out"></b></label><br>
+    <input type="range" id="m" min="0" max="100" step="5" value="0">
+    <div class="tw"><table>
+      <caption id="cap"></caption>
+      <thead><tr><th scope="col">Kind of report</th><th scope="col">Reports (expected)</th><th scope="col">Flagger 1 correct (expected)</th><th scope="col">Flagger 2 correct (expected)</th></tr></thead>
+      <tbody id="counts"></tbody>
+    </table></div>
+    <p id="lead" aria-live="polite"></p>
+  </section>
+
+  <section id="transfer" hidden>
+    <h2>Two new flaggers</h2>
+    <p id="tr-facts"></p>
+    <label for="t-name"><b>First, in your own words:</b> what one piece of information would you ask the hospital for before choosing?</label>
+    <textarea id="t-name"></textarea>
+    <div class="row"><button id="t-show" disabled>Show the choices</button></div>
+    <fieldset id="t-choices" hidden>
+      <legend>What would let the team choose between them for its hospital?</legend>
+      <div class="opts" style="flex-direction:column;align-items:flex-start">
+        <label><input type="radio" id="t-bigger" name="t" value="bigger"> a larger test set with the same mix</label>
+        <label><input type="radio" id="t-mix" name="t" value="mix"> the share of long reports the hospital expects</label>
+        <label><input type="radio" id="t-pooled" name="t" value="pooled"> nothing more: the pooled rates decide it</label>
+      </div>
+    </fieldset>
+    <label for="t-why"><b>Why?</b> Write your reasoning before you check.</label>
+    <textarea id="t-why"></textarea>
+    <div class="row"><button id="t-go" class="primary" disabled>Check</button></div>
+    <div id="t-out" class="card" hidden></div>
+  </section>
+  <p id="status" role="status" class="sr"></p>
+</main>
+<script>
+(function () {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  const N = 1000, RATES = {single: [0.90, 0.84], mixed: [0.50, 0.80]};
+  const TR = {short: [0.95, 0.85], long: [0.60, 0.80], testLong: 0.2};
+  const overall = (m, k) => (1 - m) * RATES.single[k] + m * RATES.mixed[k];
+  const counts = pct => { const mixed = N * pct / 100, single = N - mixed;
+    return {single, mixed, c: [0, 1].map(k => [single * RATES.single[k], mixed * RATES.mixed[k]])}; };
+  const close = (a, b) => Math.abs(a - b) < 1e-9;
+  const whole = v => close(v, Math.round(v));
+  const pctGrid = Array.from({length: 21}, (_, i) => i * 5);
+  const trPooled = k => (1 - TR.testLong) * TR.short[k] + TR.testLong * TR.long[k];
+  const checks = [
+    close(overall(0, 0), .90) && close(overall(0, 1), .84) && close(overall(.5, 0), .70) && close(overall(.5, 1), .82),
+    pctGrid.every(p => { const c = counts(p); return [c.single, c.mixed, ...c.c.flat()].every(whole); }),
+    pctGrid.every(p => { const c = counts(p); return [0, 1].every(k => close((c.c[k][0] + c.c[k][1]) / N, overall(p / 100, k))); }),
+    close(trPooled(0), .88) && close(trPooled(1), .84),
+  ];
+  document.body.dataset.checks = checks.every(Boolean) ? 'ok' : 'fail';
+  const P = v => (+(v * 100).toFixed(1)) + '%';
+  const say = s => { $('#status').textContent = s; };
+
+  $('#rates').innerHTML = `<tr><th scope="row">Single-finding</th><td>${P(RATES.single[0])}</td><td>${P(RATES.single[1])}</td></tr>` +
+    `<tr><th scope="row">Mixed</th><td>${P(RATES.mixed[0])}</td><td>${P(RATES.mixed[1])}</td></tr>`;
+  function render() {
+    const p = +$('#m').value, c = counts(p), o = [0, 1].map(k => overall(p / 100, k));
+    $('#m-out').textContent = p + '%';
+    $('#cap').textContent = `${N} reports, ${p}% mixed`;
+    $('#counts').innerHTML = `<tr><th scope="row">Single-finding</th><td>${c.single}</td><td>${c.c[0][0]}</td><td>${c.c[1][0]}</td></tr>` +
+      `<tr><th scope="row">Mixed</th><td>${c.mixed}</td><td>${c.c[0][1]}</td><td>${c.c[1][1]}</td></tr>` +
+      `<tr class="total"><th scope="row">All reports</th><td>${N}</td><td>${c.c[0][0] + c.c[0][1]} (${P(o[0])})</td><td>${c.c[1][0] + c.c[1][1]} (${P(o[1])})</td></tr>`;
+    const lead = close(o[0], o[1]) ? 'The flaggers tie' : `Flagger ${o[0] > o[1] ? 1 : 2} leads, ${P(Math.max(...o))} to ${P(Math.min(...o))}`;
+    $('#lead').textContent = `At ${p}% mixed reports: ${lead}.`;
+    if (p >= 50) $('#transfer').hidden = false;
+  }
+  document.querySelectorAll('input[name=pr]').forEach(r => r.addEventListener('change', () => { $('#lock').disabled = false; }));
+  $('#lock').addEventListener('click', () => {
+    document.querySelectorAll('input[name=pr]').forEach(r => { r.disabled = true; });
+    $('#lock').disabled = true; $('#lock').textContent = 'Prediction locked';
+    $('#mix').hidden = false; render(); say('Prediction locked. Move the slider to 50% mixed reports.');
+  });
+  $('#m').addEventListener('input', render);
+  $('#m').addEventListener('change', () => say($('#lead').textContent));
+
+  $('#tr-facts').textContent = `Flagger X is right on ${P(TR.short[0])} of short reports and ${P(TR.long[0])} of long ones; flagger Y on ${P(TR.short[1])} and ${P(TR.long[1])}. ` +
+    `On the vendor's test set, X scores ${P(trPooled(0))} overall and Y ${P(trPooled(1))}.`;
+  const tReady = () => { $('#t-go').disabled = !(document.querySelector('input[name=t]:checked') && $('#t-why').value.trim().length >= 8); };
+  $('#t-name').addEventListener('input', () => { $('#t-show').disabled = $('#t-name').value.trim().length < 3; });
+  $('#t-show').addEventListener('click', () => { $('#t-name').disabled = true; $('#t-show').disabled = true; $('#t-choices').hidden = false; document.getElementById('t-bigger').focus(); });
+  document.querySelectorAll('input[name=t]').forEach(r => r.addEventListener('change', tReady)); $('#t-why').addEventListener('input', tReady);
+  $('#t-go').addEventListener('click', () => {
+    document.querySelectorAll('input[name=t]').forEach(r => { r.disabled = true; }); $('#t-go').disabled = true;
+    const cross = (TR.short[0] - TR.short[1]) / ((TR.short[0] - TR.long[0]) - (TR.short[1] - TR.long[1]));
+    $('#t-out').innerHTML = `<p>The pooled rates depend on the test set's mix, which was ${P(TR.testLong)} long reports. At the hospital, overall accuracy is ` +
+      `(share of short reports) × short-report accuracy + (share of long reports) × long-report accuracy. X leads while long reports are under ${P(cross)} of the total, and Y leads above that. ` +
+      `The team needs the share of long reports it expects to see.</p>`;
+    $('#t-out').hidden = false;
+    $('#t-why').disabled = true;
+    { const ch = document.querySelector('input[name=t]:checked'), mine = document.createElement('p');
+      mine.textContent = `You first asked for: ${$('#t-name').value.trim()}. Your answer: ${ch.parentElement.textContent.trim()}. Your reasoning: ${$('#t-why').value.trim()}`;
+      $('#t-out').prepend(mine); }
+ say('Transfer answer shown.');
+  });
+})();
+</script>
+</body>
+</html>

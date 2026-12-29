@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inspect the disagreements behind an accuracy gain</title>
+<!--
+  Wired 2026-12-29: linked from Lab 2's notebook after Task 2's checks (lab2_spec.py). Source of truth: 6.4600.2x/static/lab2-paired-disagreements.html, with its review
+  copy in _workfiles/widgets/; docs/publish_widgets.py hosts it. The trial snapshot is
+  _workfiles/assignment-widget-pilots/paired-comparison.html in AID_MM. Assignment widget pilot suite, Wave 2: Multimodal AI Lab 2, Language Model Systems,
+  beside the paired analysis, after the learner attempts the method. Ten fictional questions in two layouts with the
+  same margins (treatment 6 of 10 right, control 4 of 10); only the pairing differs. Table first. No estimator, no
+  interval and no checkpoint data: the notebook owns those (CV_NLP/lab-design/lab2/ASSESSMENT.md).
+  Every count is computed from the rows. Load-time self-check: counts from rows match the suite's table, both
+  margins stay fixed across layouts, the paired difference is +20 points in both, disagreements are 2 and 8;
+  writes data-checks="ok".
+-->
+<style>
+  *{box-sizing:border-box}
+  :root{--ink:#182632;--mute:#3d4f5c;--line:#c5d0d6;--pick:#A31F34;--focus:#1d5fb4}
+  body{margin:0;background:#fff;color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+  main{max-width:56rem;margin:0 auto;padding:clamp(.8rem,3vw,1.4rem)}
+  h1{font-size:clamp(1.3rem,3vw,1.7rem);line-height:1.2;margin:0 0 .4rem}
+  h2{font-size:1.08rem;margin:1.1rem 0 .35rem}
+  p{margin:.4rem 0;max-width:70ch}
+  .tw{overflow-x:auto;max-width:100%}
+  table{border-collapse:collapse;margin:.5rem 0;font-size:.95rem}
+  th,td{border:1px solid var(--line);padding:.3rem .65rem;text-align:right}
+  th[scope=row],td.l{text-align:left}
+  caption{text-align:left;font-weight:600;padding-bottom:.2rem}
+  tr.sel{outline:3px solid var(--pick);outline-offset:-3px}
+  td button{min-height:36px;padding:.15rem .6rem}
+  button{font:inherit;min-height:44px;padding:.35rem .9rem;border-radius:.45rem;border:1px solid var(--pick);background:#fff;color:var(--pick);cursor:pointer}
+  button.primary,button[aria-pressed=true]{background:var(--pick);color:#fff}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+  fieldset{border:1px solid var(--line);border-radius:.6rem;padding:.5rem .8rem;margin:.6rem 0}
+  legend{font-weight:600;padding:0 .3rem}
+  .opts{display:flex;flex-wrap:wrap;gap:.3rem 1.2rem}
+  .opts label{display:inline-flex;align-items:center;gap:.4rem;min-height:44px}
+  .row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.4rem 0}
+  textarea{font:inherit;width:100%;max-width:40rem;min-height:4.5rem;padding:.4rem;border:1px solid var(--line);border-radius:.4rem}
+  .card{border:1px solid var(--line);border-radius:.6rem;padding:.5rem .8rem;margin:.5rem 0}
+  .note{color:var(--mute);font-size:.92rem}
+  @media (max-width:560px){th,td{padding:.25rem .4rem;font-size:.88rem}}
+  .sr{position:absolute;left:-9999px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>Inspect the disagreements behind an accuracy gain</h1>
+  <p>Two experiments compare a control system with a treatment on the same ten questions. Each question is answered
+    once under each condition and marked right or wrong. These are made-up results.</p>
+  <div class="tw"><table>
+    <caption>What each experiment reports</caption>
+    <thead><tr><th scope="col">Experiment</th><th scope="col">Treatment right</th><th scope="col">Control right</th><th scope="col">Difference</th></tr></thead>
+    <tbody id="margins"></tbody>
+  </table></div>
+
+  <fieldset id="predict">
+    <legend>Predict: in which experiment did more questions get a different outcome under the two conditions?</legend>
+    <div class="opts">
+      <label><input type="radio" id="pr-A" name="pr" value="A"> Layout A</label>
+      <label><input type="radio" id="pr-B" name="pr" value="B"> Layout B</label>
+      <label><input type="radio" id="pr-same" name="pr" value="same"> The same number</label>
+      <label><input type="radio" id="pr-cannot" name="pr" value="cannot"> These totals cannot tell</label>
+    </div>
+    <div class="row"><button id="lock" class="primary" disabled>Lock in my prediction and show the questions</button></div>
+  </fieldset>
+
+  <section id="rows" hidden>
+    <h2>Question by question</h2>
+    <div class="row" role="group" aria-label="Layout">
+      <button id="lay-A" aria-pressed="true">Layout A</button>
+      <button id="lay-B" aria-pressed="false">Layout B</button>
+      <button id="only-dis" aria-pressed="false">Show disagreements only</button>
+    </div>
+    <div class="tw"><table>
+      <caption id="rows-cap"></caption>
+      <thead><tr><th scope="col">Question</th><th scope="col">Control</th><th scope="col">Treatment</th><th scope="col">Contribution to the paired difference</th></tr></thead>
+      <tbody id="rows-body"></tbody>
+    </table></div>
+    <p id="detail" class="card" aria-live="polite">Choose a question to see its contribution.</p>
+    <div class="tw"><table>
+      <caption>Counts from the rows</caption>
+      <thead><tr><th scope="col">Outcome on the same question</th><th scope="col">Layout A</th><th scope="col">Layout B</th></tr></thead>
+      <tbody id="counts"></tbody>
+    </table></div>
+  </section>
+
+  <section id="transfer" hidden>
+    <h2>Two lists</h2>
+    <p>A colleague sends two lists from another run on the same eight questions: treatment results right, right, wrong,
+      right, right, wrong, right, wrong; control results right, wrong, wrong, right, wrong, wrong, right, right. Each list
+      is sorted by when the answer came back, and the question IDs are gone.</p>
+    <fieldset>
+      <legend>What must you recover before you can calculate a paired interval?</legend>
+      <div class="opts" style="flex-direction:column;align-items:flex-start">
+        <label><input type="radio" id="t-more" name="t" value="more"> more questions</label>
+        <label><input type="radio" id="t-id" name="t" value="id"> which treatment result and which control result came from the same question</label>
+        <label><input type="radio" id="t-acc" name="t" value="acc"> each list's accuracy</label>
+      </div>
+    </fieldset>
+    <label for="t-why"><b>Why?</b> Write your reasoning before you check.</label>
+    <textarea id="t-why"></textarea>
+    <div class="row"><button id="t-go" class="primary" disabled>Check</button></div>
+    <div id="t-out" class="card" hidden></div>
+  </section>
+  <p id="status" role="status" class="sr"></p>
+</main>
+<script>
+(function () {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  /* ---------- the rows: [control, treatment], 1 right, 0 wrong ---------- */
+  const LAYOUTS = {
+    A: [[1, 1], [0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [0, 0], [0, 1], [1, 1], [0, 0]],
+    B: [[1, 0], [0, 1], [1, 1], [0, 1], [1, 0], [0, 1], [0, 0], [1, 0], [0, 1], [0, 1]],
+  };
+  const TRANSFER = {t: [1, 1, 0, 1, 1, 0, 1, 0], c: [1, 0, 0, 1, 0, 0, 1, 1]};
+  const contrib = ([c, t]) => t - c;
+  const counts = L => ({both: L.filter(([c, t]) => c && t).length, onlyT: L.filter(([c, t]) => !c && t).length,
+                        onlyC: L.filter(([c, t]) => c && !t).length, neither: L.filter(([c, t]) => !c && !t).length});
+  const margin = (L, j) => L.reduce((s, r) => s + r[j], 0);
+  const paired = L => L.reduce((s, r) => s + contrib(r), 0) / L.length;
+  const dis = L => L.filter(r => contrib(r) !== 0).length;
+
+  const cA = counts(LAYOUTS.A), cB = counts(LAYOUTS.B);
+  const close = (a, b) => Math.abs(a - b) < 1e-12;
+  const checks = [
+    cA.both === 4 && cA.onlyT === 2 && cA.onlyC === 0 && cA.neither === 4,
+    cB.both === 1 && cB.onlyT === 5 && cB.onlyC === 3 && cB.neither === 1,
+    ['A', 'B'].every(k => LAYOUTS[k].length === 10 && margin(LAYOUTS[k], 1) === 6 && margin(LAYOUTS[k], 0) === 4),
+    close(paired(LAYOUTS.A), 0.2) && close(paired(LAYOUTS.B), 0.2),
+    dis(LAYOUTS.A) === 2 && dis(LAYOUTS.B) === 8,
+    close(paired(LAYOUTS.A), (margin(LAYOUTS.A, 1) - margin(LAYOUTS.A, 0)) / 10),
+  ];
+  document.body.dataset.checks = checks.every(Boolean) ? 'ok' : 'fail';
+
+  const pts = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.round(Math.abs(v) * 100) + ' points';
+  const sgn = v => v > 0 ? '+1' : v < 0 ? '−1' : '0';
+  const rw = v => v ? 'right' : 'wrong';
+  const say = s => { $('#status').textContent = s; };
+
+  $('#margins').innerHTML = ['A', 'B'].map(k => { const L = LAYOUTS[k], t = margin(L, 1), c = margin(L, 0);
+    return `<tr><th scope="row">Layout ${k}</th><td>${t} of 10 (${t * 10}%)</td><td>${c} of 10 (${c * 10}%)</td><td>${pts((t - c) / 10)}</td></tr>`; }).join('');
+
+  let lay = 'A', onlyDis = false, sel = null;
+  function render() {
+    $('#lay-A').setAttribute('aria-pressed', String(lay === 'A')); $('#lay-B').setAttribute('aria-pressed', String(lay === 'B'));
+    $('#only-dis').setAttribute('aria-pressed', String(onlyDis));
+    const L = LAYOUTS[lay];
+    $('#rows-cap').textContent = `Layout ${lay}: ${dis(L)} disagreements of 10, paired difference ${pts(paired(L))}`;
+    $('#rows-body').innerHTML = L.map((r, i) => (onlyDis && contrib(r) === 0) ? '' :
+      `<tr data-i="${i}" class="${sel === i ? 'sel' : ''}"><th scope="row"><button id="q-${i + 1}" data-i="${i}" aria-pressed="${sel === i}">Q${i + 1}</button></th><td class="l">${rw(r[0])}</td><td class="l">${rw(r[1])}</td><td>${sgn(contrib(r))}</td></tr>`).join('');
+    document.querySelectorAll('#rows-body button').forEach(b => b.addEventListener('click', () => select(+b.dataset.i)));
+  }
+  /* selecting a question updates rows in place, so the focused button is never replaced */
+  function select(i) {
+    sel = i;
+    document.querySelectorAll('#rows-body tr').forEach(tr => {
+      const on = +tr.dataset.i === i; tr.classList.toggle('sel', on); tr.querySelector('button').setAttribute('aria-pressed', String(on));
+    });
+    detail();
+  }
+  function detail() {
+    if (sel === null) { $('#detail').textContent = 'Choose a question to see its contribution.'; return; }
+    const r = LAYOUTS[lay][sel], c = contrib(r);
+    const why = c === 0 ? 'Both conditions gave the same outcome, so this question adds nothing to the difference and says nothing about which condition is better.'
+      : c > 0 ? 'Only the treatment got it right, so it counts +1 toward the treatment.' : 'Only the control got it right, so it counts −1 against the treatment.';
+    $('#detail').textContent = `Layout ${lay}, Q${sel + 1}: control ${rw(r[0])}, treatment ${rw(r[1])}. Contribution ${sgn(c)}. ${why} The paired difference is the mean contribution over all 10 questions: ${pts(paired(LAYOUTS[lay]))}.`;
+  }
+  $('#counts').innerHTML = [['both', 'Both right'], ['onlyT', 'Only treatment right'], ['onlyC', 'Only control right'], ['neither', 'Both wrong']]
+    .map(([k, l]) => `<tr><th scope="row">${l}</th><td>${cA[k]}</td><td>${cB[k]}</td></tr>`).join('') +
+    `<tr><th scope="row">Disagreements</th><td>${dis(LAYOUTS.A)}</td><td>${dis(LAYOUTS.B)}</td></tr>` +
+    `<tr><th scope="row">Paired difference</th><td>${pts(paired(LAYOUTS.A))}</td><td>${pts(paired(LAYOUTS.B))}</td></tr>`;
+
+  document.querySelectorAll('input[name=pr]').forEach(r => r.addEventListener('change', () => { $('#lock').disabled = false; }));
+  $('#lock').addEventListener('click', () => {
+    document.querySelectorAll('input[name=pr]').forEach(r => { r.disabled = true; });
+    $('#lock').disabled = true; $('#lock').textContent = 'Prediction locked';
+    $('#rows').hidden = false; $('#transfer').hidden = false; render(); say('Prediction locked. Layout A shown.');
+  });
+  $('#lay-A').addEventListener('click', () => { lay = 'A'; sel = null; render(); detail(); say($('#rows-cap').textContent); });
+  $('#lay-B').addEventListener('click', () => { lay = 'B'; sel = null; render(); detail(); say($('#rows-cap').textContent); });
+  $('#only-dis').addEventListener('click', () => { onlyDis = !onlyDis; render(); say(onlyDis ? 'Showing disagreements only.' : 'Showing all questions.'); });
+
+  const tReady = () => { $('#t-go').disabled = !(document.querySelector('input[name=t]:checked') && $('#t-why').value.trim().length >= 8); };
+  document.querySelectorAll('input[name=t]').forEach(r => r.addEventListener('change', tReady)); $('#t-why').addEventListener('input', tReady);
+  $('#t-go').addEventListener('click', () => {
+    document.querySelectorAll('input[name=t]').forEach(r => { r.disabled = true; }); $('#t-go').disabled = true;
+    const t = margin(TRANSFER.t.map(v => [0, v]), 1), c = TRANSFER.c.reduce((a, b) => a + b, 0);
+    $('#t-out').innerHTML = `<p>Each list gives an accuracy (treatment ${t} of 8, control ${c} of 8), so the difference is known. ` +
+      `A paired interval needs the disagreements: how many questions only the treatment got right and how many only the control got right. ` +
+      `Those come from matching each treatment result to the control result for the same question, which the IDs recorded. ` +
+      `As the two layouts above show, the same two accuracies can hide very different disagreements.</p>`;
+    $('#t-out').hidden = false;
+    $('#t-why').disabled = true;
+    { const ch = document.querySelector('input[name=t]:checked'), mine = document.createElement('p');
+      mine.textContent = `Your answer: ${ch.parentElement.textContent.trim()}. Your reasoning: ${$('#t-why').value.trim()}`;
+      $('#t-out').prepend(mine); }
+ say('Transfer answer shown.');
+  });
+})();
+</script>
+</body>
+</html>

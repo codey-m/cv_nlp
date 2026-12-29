@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Track where probability goes</title>
+<!--
+  Wired 2026-12-29: linked from the last solution of the 2x PS1 constrained-decoding case (make_case.py). Source of truth: 6.4600.2x/static/debrief-decoder-probability.html, with its review
+  copy in _workfiles/widgets/; docs/publish_widgets.py hosts it. The trial snapshot is
+  _workfiles/assignment-widget-pilots/constrained-decoding.html in AID_MM. Assignment widget pilot suite, Wave 2: Multimodal AI 2x PS1 constrained-decoding case
+  (CV_NLP/assessment-bank/module2/constrained-decoding), placed after the solution.
+  A model builds a design in two placements; a checker says whether the finished design is stable. Two decoders
+  return only stable designs: masking removes, at each step, every option with no stable finish below it and
+  renormalizes what is left; rejection samples whole designs and discards unstable ones, which conditions the model
+  on stability. Preset 1 keeps the first-placement shares under masking; preset 2 has a first placement with no
+  stable finish, so masking changes the first step. Preset 2 is the case verifier's counterexample for option 4 of
+  part (e); this page belongs after the solution, which already shows it.
+  Every number is computed from the leaves. Load-time self-check: each decoder is computed two ways (top-down
+  renormalization against a per-leaf path product for masking; filter-and-normalize against Bayes' rule for
+  rejection), both return distributions sum to 1, and the suite's stated shares hold; writes data-checks="ok".
+-->
+<style>
+  *{box-sizing:border-box}
+  :root{--ink:#182632;--mute:#3d4f5c;--line:#c5d0d6;--pick:#A31F34;--focus:#1d5fb4}
+  body{margin:0;background:#fff;color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+  main{max-width:56rem;margin:0 auto;padding:clamp(.8rem,3vw,1.4rem)}
+  h1{font-size:clamp(1.3rem,3vw,1.7rem);line-height:1.2;margin:0 0 .4rem}
+  h2{font-size:1.08rem;margin:1.1rem 0 .35rem}
+  p{margin:.4rem 0;max-width:70ch}
+  .tw{overflow-x:auto;max-width:100%}
+  table{border-collapse:collapse;margin:.5rem 0;font-size:.95rem}
+  th,td{border:1px solid var(--line);padding:.3rem .65rem;text-align:right}
+  th[scope=row],td.l{text-align:left}
+  caption{text-align:left;font-weight:600;padding-bottom:.2rem}
+  tr.traced{outline:3px solid var(--pick);outline-offset:-3px}
+  button{font:inherit;min-height:44px;padding:.35rem .9rem;border-radius:.45rem;border:1px solid var(--pick);background:#fff;color:var(--pick);cursor:pointer}
+  button.primary,button[aria-pressed=true]{background:var(--pick);color:#fff}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+  fieldset{border:1px solid var(--line);border-radius:.6rem;padding:.5rem .8rem;margin:.6rem 0}
+  legend{font-weight:600;padding:0 .3rem}
+  .opts{display:flex;flex-wrap:wrap;gap:.3rem 1.2rem}
+  .opts label{display:inline-flex;align-items:center;gap:.4rem;min-height:44px}
+  .row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.4rem 0}
+  textarea{font:inherit;width:100%;max-width:40rem;min-height:4.5rem;padding:.4rem;border:1px solid var(--line);border-radius:.4rem}
+  .card{border:1px solid var(--line);border-radius:.6rem;padding:.5rem .8rem;margin:.5rem 0}
+  svg{width:100%;max-width:40rem;height:auto;display:block}
+  .note{color:var(--mute);font-size:.92rem}
+  @media (max-width:560px){th,td{padding:.25rem .4rem;font-size:.88rem}}
+  .sr{position:absolute;left:-9999px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>Track where probability goes</h1>
+  <p>A model builds a design in two placements. A checker then says whether the finished design is stable. Two
+    decoders return only stable designs. Masking removes, at each step, every option that has no stable finish
+    below it, and shares that step's probability among the options left. Rejection builds whole designs from the
+    model and throws away the unstable ones.</p>
+  <div class="row" role="group" aria-label="Tree">
+    <button id="pre-1" aria-pressed="true">Tree 1</button>
+    <button id="pre-2" aria-pressed="false" disabled>Tree 2</button>
+  </div>
+  <svg id="tree" viewBox="0 0 640 250" role="img" aria-describedby="tree-desc"></svg>
+  <p id="tree-desc" class="note"></p>
+
+  <fieldset id="p1">
+    <legend id="p1-leg"></legend>
+    <div class="opts" id="p1-opts"></div>
+    <div class="row"><button id="lock" class="primary" disabled>Lock in my prediction</button></div>
+  </fieldset>
+
+  <section id="trace" hidden>
+    <h2>Follow the unstable branch</h2>
+    <div class="row">
+      <button id="tr-mask">Through masking</button>
+      <button id="tr-rej">Through rejection</button>
+    </div>
+    <p id="trace-text" aria-live="polite"></p>
+    <div class="tw"><table>
+      <caption>Each finished design</caption>
+      <thead><tr><th scope="col">Design</th><th scope="col">Stable?</th><th scope="col">Model's probability</th><th scope="col">Masking returns</th><th scope="col">Rejection returns</th></tr></thead>
+      <tbody id="leaves"></tbody>
+    </table></div>
+    <div class="tw"><table>
+      <caption>Share of returned designs by first placement</caption>
+      <thead><tr><th scope="col">First placement</th><th scope="col">Model</th><th scope="col">Masking</th><th scope="col">Rejection</th></tr></thead>
+      <tbody id="firsts"></tbody>
+    </table></div>
+  </section>
+
+  <section id="transfer" hidden>
+    <h2>A new prefix</h2>
+    <p id="tr-facts"></p>
+    <fieldset>
+      <legend>Besides knowing that a stable finish exists, what does a decoder need at each allowed option to keep the model's relative probabilities among stable designs?</legend>
+      <div class="opts" style="flex-direction:column;align-items:flex-start">
+        <label><input type="radio" id="t-count" name="t" value="count"> the number of stable finishes below it</label>
+        <label><input type="radio" id="t-prob" name="t" value="prob"> the model's probability of finishing stable from it</label>
+        <label><input type="radio" id="t-best" name="t" value="best"> its most likely stable finish</label>
+      </div>
+    </fieldset>
+    <label for="t-why"><b>Why?</b> Write your reasoning before you check.</label>
+    <textarea id="t-why"></textarea>
+    <div class="row"><button id="t-go" class="primary" disabled>Check</button></div>
+    <div id="t-out" class="card" hidden></div>
+  </section>
+  <p id="status" role="status" class="sr"></p>
+</main>
+<script>
+(function () {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  /* ---------- the model: first placement -> second placement -> stable or not ---------- */
+  const TREES = {
+    1: [{name: 'A', p: 0.5, kids: [{name: 'A1', p: 0.5, stable: true}, {name: 'A2', p: 0.5, stable: false}]},
+        {name: 'B', p: 0.5, kids: [{name: 'B1', p: 0.5, stable: true}, {name: 'B2', p: 0.5, stable: true}]}],
+    2: [{name: 'A', p: 0.5, kids: [{name: 'A1', p: 0.5, stable: false}, {name: 'A2', p: 0.5, stable: false}]},
+        {name: 'B', p: 0.25, kids: [{name: 'B1', p: 0.6, stable: true}, {name: 'B2', p: 0.4, stable: false}]},
+        {name: 'C', p: 0.25, kids: [{name: 'C1', p: 0.5, stable: true}, {name: 'C2', p: 0.5, stable: true}]}],
+  };
+  const TRANSFER = [{name: 'X', p: 0.7, kids: [{name: 'X1', p: 0.2, stable: true}, {name: 'X2', p: 0.8, stable: false}]},
+                    {name: 'Y', p: 0.3, kids: [{name: 'Y1', p: 1, stable: true}]}];
+  const leaves = t => t.flatMap(f => f.kids.map(k => ({first: f.name, name: k.name, mass: f.p * k.p, stable: k.stable})));
+  const anyStable = f => f.kids.some(k => k.stable);
+  /* masking, top-down: renormalize among feasible options at each step */
+  function maskTop(t) {
+    const out = {}, fz = t.filter(anyStable).reduce((s, f) => s + f.p, 0);
+    for (const f of t) {
+      const kz = f.kids.filter(k => k.stable).reduce((s, k) => s + k.p, 0);
+      for (const k of f.kids) out[k.name] = anyStable(f) && k.stable ? (f.p / fz) * (k.p / kz) : 0;
+    }
+    return out;
+  }
+  /* masking, per leaf: product along the path of p / (sum of feasible siblings) */
+  function maskPath(t) {
+    const out = {};
+    for (const f of t) for (const k of f.kids) {
+      if (!k.stable) { out[k.name] = 0; continue; }
+      const sib1 = t.filter(g => g.kids.some(x => x.stable)).map(g => g.p), sib2 = f.kids.filter(x => x.stable).map(x => x.p);
+      out[k.name] = f.p / sib1.reduce((a, b) => a + b, 0) * k.p / sib2.reduce((a, b) => a + b, 0);
+    }
+    return out;
+  }
+  const rejFilter = t => { const L = leaves(t), z = L.filter(l => l.stable).reduce((s, l) => s + l.mass, 0); return Object.fromEntries(L.map(l => [l.name, l.stable ? l.mass / z : 0])); };
+  /* rejection via Bayes: P(first) P(leaf | first) P(stable | leaf) / P(stable) */
+  function rejBayes(t) {
+    const pS = t.reduce((s, f) => s + f.p * f.kids.reduce((a, k) => a + (k.stable ? k.p : 0), 0), 0), out = {};
+    for (const f of t) for (const k of f.kids) out[k.name] = f.p * k.p * (k.stable ? 1 : 0) / pS;
+    return out;
+  }
+  const byFirst = (t, dist) => Object.fromEntries(t.map(f => [f.name, f.kids.reduce((s, k) => s + dist[k.name], 0)]));
+  const stableChance = f => f.kids.reduce((s, k) => s + (k.stable ? k.p : 0), 0);
+
+  const close = (a, b) => Math.abs(a - b) < 1e-12;
+  const same = (x, y) => Object.keys(x).every(k => close(x[k], y[k]));
+  const sum1 = d => close(Object.values(d).reduce((a, b) => a + b, 0), 1);
+  const checks = [1, 2].flatMap(i => [same(maskTop(TREES[i]), maskPath(TREES[i])), same(rejFilter(TREES[i]), rejBayes(TREES[i])),
+                                      sum1(maskTop(TREES[i])), sum1(rejFilter(TREES[i]))]);
+  const m1 = byFirst(TREES[1], maskTop(TREES[1])), r1 = byFirst(TREES[1], rejFilter(TREES[1]));
+  const m2 = byFirst(TREES[2], maskTop(TREES[2])), r2 = byFirst(TREES[2], rejFilter(TREES[2]));
+  checks.push(close(m1.A, .5) && close(m1.B, .5) && close(r1.A, 1 / 3) && close(r1.B, 2 / 3));
+  checks.push(close(maskTop(TREES[1]).A1, .5));
+  checks.push(close(m2.A, 0) && close(m2.B, .5) && close(r2.B, .375));
+  checks.push([0, 0.6, 1].every((c, i) => close(stableChance(TREES[2][i]), c)));
+  checks.push(same(maskTop(TRANSFER), maskPath(TRANSFER)) && same(rejFilter(TRANSFER), rejBayes(TRANSFER)));
+  document.body.dataset.checks = checks.every(Boolean) ? 'ok' : 'fail';
+
+  const fmt = v => { const f = [[1 / 3, '1/3'], [2 / 3, '2/3']].find(([x]) => close(v, x)); return f ? f[1] : (+v.toFixed(4)).toString(); };
+  const say = s => { $('#status').textContent = s; };
+
+  /* ---------- tree drawing ---------- */
+  function draw(t, traced) {
+    const svg = $('#tree'), NS = 'http://www.w3.org/2000/svg'; svg.replaceChildren();
+    const el = (n, a, s) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (s !== undefined) e.textContent = s; svg.appendChild(e); return e; };
+    const L = leaves(t), W = 640, lx = i => 40 + (i + 0.5) * (W - 80) / L.length;
+    el('circle', {cx: W / 2, cy: 26, r: 14, fill: '#fff', stroke: '#182632', 'stroke-width': 2});
+    let i = 0;
+    for (const f of t) {
+      const xs = f.kids.map(() => lx(i++)), fx = (xs[0] + xs[xs.length - 1]) / 2;
+      el('line', {x1: W / 2, y1: 40, x2: fx, y2: 96, stroke: '#3d4f5c', 'stroke-width': 2});
+      el('text', {x: (W / 2 + fx) / 2 + (fx < W / 2 ? -14 : 14), y: 66, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 700}, fmt(f.p));
+      el('rect', {x: fx - 20, y: 96, width: 40, height: 30, rx: 6, fill: '#fff', stroke: '#182632', 'stroke-width': 2});
+      el('text', {x: fx, y: 117, 'text-anchor': 'middle', 'font-size': 15, 'font-weight': 700}, f.name);
+      f.kids.forEach((k, j) => {
+        const x = xs[j], hit = traced === k.name;
+        el('line', {x1: fx, y1: 126, x2: x, y2: 180, stroke: hit ? 'var(--pick)' : '#3d4f5c', 'stroke-width': hit ? 5 : 2});
+        el('text', {x: (fx + x) / 2 + (x < fx ? -12 : 12), y: 156, 'text-anchor': 'middle', 'font-size': 13}, fmt(k.p));
+        if (k.stable) el('circle', {cx: x, cy: 196, r: 15, fill: '#fff', stroke: '#1f6f43', 'stroke-width': 3});
+        else el('path', {d: `M ${x - 13} ${183} L ${x + 13} ${209} M ${x + 13} ${183} L ${x - 13} ${209}`, stroke: '#A31F34', 'stroke-width': 4});
+        el('text', {x, y: 236, 'text-anchor': 'middle', 'font-size': 13}, k.name);
+      });
+    }
+    $('#tree-desc').textContent = 'First placements: ' + t.map(f => `${f.name} with probability ${fmt(f.p)}, then ` +
+      f.kids.map(k => `${k.name} ${fmt(k.p)} (${k.stable ? 'stable' : 'unstable'})`).join(' or ')).join('; ') +
+      '. Stable designs are circles; unstable ones are crosses.';
+  }
+
+  /* ---------- tables ---------- */
+  let tree = 1, traced = null, shown = {mask: false, rej: false};
+  function tables() {
+    const t = TREES[tree], m = maskTop(t), r = rejFilter(t), unstable = leaves(t).filter(l => !l.stable).map(l => l.name);
+    $('#leaves').innerHTML = leaves(t).map(l => `<tr class="${traced && unstable[0] === l.name ? 'traced' : ''}"><th scope="row">${l.name}</th><td class="l">${l.stable ? 'stable' : 'unstable'}</td><td>${fmt(l.mass)}</td>` +
+      `<td>${shown.mask ? fmt(m[l.name]) : '?'}</td><td>${shown.rej ? fmt(r[l.name]) : '?'}</td></tr>`).join('');
+    const bm = byFirst(t, m), br = byFirst(t, r);
+    $('#firsts').innerHTML = t.map(f => `<tr><th scope="row">${f.name}</th><td>${fmt(f.p)}</td><td>${shown.mask ? fmt(bm[f.name]) : '?'}</td><td>${shown.rej ? fmt(br[f.name]) : '?'}</td></tr>`).join('');
+  }
+  const PROMPTS = {
+    1: {leg: 'Predict: among the designs rejection returns, what share start with A?', opts: [['q', '1/4'], ['t', '1/3'], ['h', '1/2'], ['tt', '2/3']]},
+    2: {leg: 'Predict: in tree 2, does masking change the first-placement shares from the model\'s?', opts: [['yes', 'Yes'], ['no', 'No']]},
+  };
+  function setPrompt() {
+    const P = PROMPTS[tree];
+    $('#p1-leg').textContent = P.leg;
+    $('#p1-opts').innerHTML = P.opts.map(([v, l]) => `<label><input type="radio" id="p-${tree}-${v}" name="p" value="${v}"> ${l}</label>`).join('');
+    $('#lock').disabled = true; $('#lock').textContent = 'Lock in my prediction';
+    document.querySelectorAll('input[name=p]').forEach(r => r.addEventListener('change', () => { $('#lock').disabled = false; }));
+  }
+  $('#lock').addEventListener('click', () => {
+    document.querySelectorAll('input[name=p]').forEach(r => { r.disabled = true; });
+    $('#lock').disabled = true; $('#lock').textContent = 'Prediction locked';
+    $('#trace').hidden = false; tables(); say('Prediction locked. Follow the unstable branch through each decoder.');
+  });
+  function traceText() {
+    const t = TREES[tree], parts = [];
+    if (tree === 1) {
+      if (shown.mask) parts.push(`Masking: A2 has no stable finish, so at A the decoder removes it and A1 gets all of A's share. A and B keep ${fmt(byFirst(t, maskTop(t)).A)} each.`);
+      if (shown.rej) parts.push(`Rejection: A2's ${fmt(0.25)} is thrown away with the design. The stable designs keep the model's proportions: A1 ${fmt(0.25)}, B1 ${fmt(0.25)}, B2 ${fmt(0.25)}, out of ${fmt(0.75)}.`);
+    } else {
+      const m = byFirst(t, maskTop(t)), r = byFirst(t, rejFilter(t));
+      if (shown.mask) parts.push(`Masking: no design under A is stable, so A is removed at the first step, and B and C share its probability: B ${fmt(m.B)}, C ${fmt(m.C)}. B2 is then removed inside B.`);
+      if (shown.rej) parts.push(`Rejection: B keeps its stable mass ${fmt(0.25 * 0.6)} and C keeps ${fmt(0.25)}, out of ${fmt(0.4)}: B ${fmt(r.B)}, C ${fmt(r.C)}.`);
+    }
+    $('#trace-text').textContent = parts.join(' ');
+  }
+  function trace(which) {
+    shown[which] = true; traced = true;
+    draw(TREES[tree], leaves(TREES[tree]).find(l => !l.stable).name); tables(); traceText();
+    if (shown.mask && shown.rej) {
+      if (tree === 1) $('#pre-2').disabled = false;
+      else { $('#transfer').hidden = false; }
+    }
+  }
+  $('#tr-mask').addEventListener('click', () => trace('mask'));
+  $('#tr-rej').addEventListener('click', () => trace('rej'));
+  function setTree(n) {
+    tree = n; traced = null; shown = {mask: false, rej: false};
+    $('#pre-1').setAttribute('aria-pressed', String(n === 1)); $('#pre-2').setAttribute('aria-pressed', String(n === 2));
+    draw(TREES[n], null); setPrompt(); $('#trace').hidden = true; $('#trace-text').textContent = '';
+    say(`Tree ${n}.`);
+  }
+  $('#pre-1').addEventListener('click', () => setTree(1));
+  $('#pre-2').addEventListener('click', () => setTree(2));
+
+  /* ---------- transfer ---------- */
+  $('#tr-facts').textContent = 'A new tree: X with probability 0.7, whose finishes are stable with probability 0.2; Y with probability 0.3, whose finishes are always stable. Both X and Y have a stable finish, so masking keeps both.';
+  const tReady = () => { $('#t-go').disabled = !(document.querySelector('input[name=t]:checked') && $('#t-why').value.trim().length >= 8); };
+  document.querySelectorAll('input[name=t]').forEach(r => r.addEventListener('change', tReady)); $('#t-why').addEventListener('input', tReady);
+  $('#t-go').addEventListener('click', () => {
+    document.querySelectorAll('input[name=t]').forEach(r => { r.disabled = true; }); $('#t-go').disabled = true;
+    const m = byFirst(TRANSFER, maskTop(TRANSFER)), r = byFirst(TRANSFER, rejFilter(TRANSFER));
+    $('#t-out').innerHTML = `<p>Masking returns X ${fmt(m.X)} and Y ${fmt(m.Y)}. Conditioning on stability returns X ${fmt(r.X)} and Y ${fmt(r.Y)}: ` +
+      `each option's probability times its chance of finishing stable (${fmt(0.7 * 0.2)} and ${fmt(0.3)}), then renormalized. ` +
+      `A decoder that keeps the model's relative probabilities needs that chance at every allowed option, not only whether it is positive.</p>`;
+    $('#t-out').hidden = false;
+    $('#t-why').disabled = true;
+    { const ch = document.querySelector('input[name=t]:checked'), mine = document.createElement('p');
+      mine.textContent = `Your answer: ${ch.parentElement.textContent.trim()}. Your reasoning: ${$('#t-why').value.trim()}`;
+      $('#t-out').prepend(mine); }
+ say('Transfer answer shown.');
+  });
+
+  setTree(1); $('#status').textContent = '';
+})();
+</script>
+</body>
+</html>
