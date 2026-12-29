@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Can you build a better language model with 40,000 counts?: leaderboard</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{--ink:#1d292b;--muted:#5a676a;--line:#cfd7d5;--paper:#f7f8f5;--a:#a31f34;--b:#245a7a;--lead:#fbeef0;--ref:#eef3f6}
+body{margin:0;padding:18px 16px 30px;background:var(--paper);color:var(--ink);font:16px/1.45 Arial,Helvetica,sans-serif}
+main{max-width:960px;margin:auto}
+a:focus-visible,.tablewrap:focus-visible{outline:3px solid #176ca5;outline-offset:3px}
+.eyebrow{margin:0 0 3px;color:var(--a);font-size:12px;font-weight:700;letter-spacing:.11em;text-transform:uppercase}
+h1{margin:0 0 10px;font:500 clamp(26px,4.6vw,36px)/1.15 Georgia,"Times New Roman",serif}
+h2{margin:28px 0 8px;font:500 24px/1.2 Georgia,"Times New Roman",serif}
+h3{margin:0 0 2px;font-size:17px}
+.status{margin:0 0 14px;padding:10px 14px;border-left:4px solid var(--b);background:#fff}
+details{margin:0 0 16px;background:#fff;border:1px solid var(--line);border-radius:6px;padding:8px 14px}
+summary{cursor:pointer;font-weight:700}
+details li{margin:4px 0}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:#fff}
+table{border-collapse:collapse;width:100%;min-width:900px;font-size:15px}
+caption{text-align:left;padding:10px 12px;font-weight:700}
+th,td{padding:8px 10px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+thead th{border-top:0;background:#f0f2ef;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#3c484b}
+tbody th{min-width:200px}
+tbody td:first-child{width:1%;white-space:nowrap}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.lead{background:var(--lead)}
+tr.lead td:first-child{box-shadow:inset 4px 0 0 var(--a)}
+tr.ref{background:var(--ref)}
+tr.ref td:first-child{box-shadow:inset 4px 0 0 var(--b)}
+.who{display:block;color:var(--muted);font-weight:400;font-size:14px}
+.model{color:var(--muted);font-size:14px}
+.badges{display:flex;flex-wrap:wrap;gap:4px;margin:0;padding:0;list-style:none}
+.badges li{padding:1px 7px;border:1px solid var(--line);border-radius:10px;font-size:13px;white-space:nowrap;background:#fff}
+.badges li.lead{border-color:var(--a);color:var(--a);font-weight:700}
+.badges li.show{border-color:var(--b);color:var(--b);font-weight:700}
+.gallery{display:grid;gap:12px}
+.card{padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.card .meta{margin:0 0 6px;color:var(--muted);font-size:14px}
+.card p{margin:6px 0}
+.card.show{border-top:4px solid var(--b)}
+footer{margin-top:28px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<p class="eyebrow">Optional challenge after Lab 1</p>
+<h1>Can you build a better language model with 40,000 counts?</h1>
+<p class="status">Provisional board, updated in batches. Entries are scored on 13 stories by the same author as Lab 1&#x27;s stories, which no model here was trained on. The final board is scored once, on a fresh set of stories, and adds a column for stories by a different author.</p>
+
+<details><summary>How to read the board</summary><ul>
+<li>Bits per character is the score from the notebook, computed on stories you have not seen. Lower is better.</li>
+<li>Compared with the reference: the difference from Lab 1's model with 500 merges. A negative number is better.</li>
+<li>Leading group: entries that are not clearly behind the top entry. For each story, the board takes the difference
+between an entry's score and the top entry's. An entry is in the leading group unless the average difference is more
+than two standard errors above zero. Scores move from story to story, so the order inside the group can change with
+other stories.</li>
+<li>Reference rows are built by the course staff and sit where they score. They take no rank. The worked mix is the
+bigram and trigram mix from the notebook.</li>
+<li>Every score is recomputed from the submitted design: the board rebuilds each model and runs no submitted code.</li>
+</ul></details>
+<div class="tablewrap" role="region" aria-labelledby="board-caption" tabindex="0">
+<table>
+<caption id="board-caption">Leaderboard: no entries yet. The 3 reference rows show where the board starts.</caption>
+<thead><tr><th scope="col">Rank</th><th scope="col">Entry</th><th scope="col">Bits per character</th><th scope="col">Compared with the reference</th><th scope="col">Model</th><th scope="col">Achievements</th></tr></thead>
+<tbody>
+<tr class="ref"><td>Reference</td><th scope="row">Worked mix of a bigram and a trigram table<span class="who">Course staff</span></th><td class="n">2.1363</td><td class="n">−0.0838</td><td class="model">548 tokens; 40,000 counts; orders 2, 3</td><td></td></tr>
+<tr class="ref"><td>Reference</td><th scope="row">Reference: Lab 1&#x27;s model with 500 merges<span class="who">Course staff</span></th><td class="n">2.2201</td><td class="n">0</td><td class="model">548 tokens; 28,777 counts; order 2</td><td></td></tr>
+<tr class="ref"><td>Reference</td><th scope="row">Lab 1&#x27;s model with 250 merges<span class="who">Course staff</span></th><td class="n">2.3712</td><td class="n">+0.1511</td><td class="model">298 tokens; 18,900 counts; order 2</td><td></td></tr>
+</tbody>
+</table>
+</div>
+<h2>Method gallery</h2>
+<p>Each entry in its author's words: what they changed, why they expected it to help, and where it still struggles.
+Look for an entry whose idea differs from yours and whose score is close.</p>
+<div class="gallery">
+<p>No methods yet.</p>
+</div>
+<footer>Scored on 2026-12-28 with evaluator language-model-v3.</footer>
+</main>
+</body>
+</html>
