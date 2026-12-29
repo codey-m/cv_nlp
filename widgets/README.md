@@ -23,7 +23,13 @@ the lesson.
 | [What decides the next word?](https://codey-m.github.io/cv_nlp/widgets/unit-summary-what-decides-the-next-word.html) | Unit 1, Lec. 2: Steering language models | Unit 1 synthesis: what decides the next word? |
 | [What does it take to ship the bot?](https://codey-m.github.io/cv_nlp/widgets/unit-summary-ship-the-bot.html) | Unit 2, Lec. 5: Efficient deployment | Unit 2 synthesis: what does it take to ship the bot? |
 
-## 6.4600.5x Multimodal AI: Systems and Engineering
+## 6.4600.4x Multimodal AI: Vision Model Systems
+
+| Widget | Where | What it shows |
+| --- | --- | --- |
+| [Where did the variation go?](https://codey-m.github.io/cv_nlp/widgets/widget-where-did-the-variation-go.html) | Unit 1, Lec. 2: Pixels to pixels II |  |
+
+## 6.4600.5x Multimodal AI: Multimodal Alignment and Reasoning
 
 | Widget | Where | What it shows |
 | --- | --- | --- |

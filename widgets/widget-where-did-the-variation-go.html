@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Where did the variation go?</title>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:Georgia,'Times New Roman',serif;background:#FAFAF8;color:#1A1A1A;padding:16px}
+  #app{max-width:680px;margin:0 auto}
+  h1{font-size:20px;font-weight:600;margin-bottom:4px}
+  h2{font-size:16px;font-weight:600;margin:22px 0 6px;padding-top:14px;border-top:1px solid #D0D0CC}
+  h2:first-of-type{border-top:0;padding-top:0;margin-top:12px}
+  .sub{font-size:13px;color:#595959;margin-bottom:10px;line-height:1.5}
+  p.body{font-size:14px;line-height:1.55;margin-bottom:8px}
+  .controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:8px 0 10px}
+  .ctrl{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+  .ctrl label,.control-label{font-size:12px;font-family:'Courier New',monospace;color:#444;margin-right:6px}
+  .seg button{font-family:'Courier New',monospace;font-size:12px;padding:5px 10px;border:1px solid #767676;background:#fff;color:#1A1A1A;cursor:pointer;border-radius:4px;margin:0 4px 4px 0}
+  .seg button.on{background:#A31F34;color:#fff;border-color:#A31F34}
+  button.act{font-family:'Courier New',monospace;font-size:12px;padding:5px 12px;border:1px solid #A31F34;background:#fff;color:#A31F34;border-radius:4px;cursor:pointer}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  input[type=range]{vertical-align:middle;width:170px}
+  select{font-family:'Courier New',monospace;font-size:12px;padding:3px 6px}
+  .val{font-family:'Courier New',monospace;font-size:12px;color:#A31F34;font-weight:700;margin-left:6px;min-width:38px;display:inline-block}
+  button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #1D4ED8;outline-offset:3px}
+  canvas{background:#fff;border:1px solid #767676;border-radius:6px;display:block;margin-bottom:8px;width:100%}
+  .predict{background:#F4EEE6;border:1px solid #C9B8A3;border-radius:6px;padding:10px 14px;margin:8px 0 10px;font-size:14px;line-height:1.5}
+  .predict .seg{display:block;margin-top:6px}
+  .predict .said{font-size:13px;color:#444;margin-top:4px}
+  .readout{font-size:13px;background:#fff;border:1px solid #767676;border-radius:6px;padding:10px 14px;margin-bottom:10px;line-height:1.6}
+  .v{font-weight:700;font-family:'Courier New',monospace;color:#A31F34}
+  .locked{color:#595959;font-style:italic}
+  table{border-collapse:collapse;width:100%;font-size:12px;margin:6px 0 10px;background:#fff}
+  th,td{border:1px solid #B5B5B5;padding:3px 8px;text-align:right;font-family:'Courier New',monospace}
+  th{background:#F2F2EF;font-weight:600}
+  th:first-child,td:first-child{text-align:left}
+  tr.hi td{background:#F7E6E9;font-weight:700}
+  .legend{font-size:12px;color:#444;margin-bottom:6px;line-height:1.9}
+  .sw{display:inline-block;width:12px;height:12px;vertical-align:-1px;margin:0 5px 0 12px}
+  .sw:first-child{margin-left:0}
+  .sw.real{background:repeating-linear-gradient(45deg,#16456B 0 2px,#fff 2px 5px);border:1px solid #16456B}
+  .sw.pred{background:#A31F34;border:1px solid #A31F34}
+  .sw.m0{border:2px solid #16456B;border-radius:50%;background:#fff}
+  .sw.m1{background:#16456B}
+  .sw.mw{width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:12px solid #A31F34}
+  .note{font-size:12px;color:#444;line-height:1.6}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>Where did the variation go?</h1>
+  <p class="sub">A small object sits on a shelf, at position −4 or +4, equally often. A noisy camera reads its
+    position, and a denoiser reports one position for each reading.</p>
+
+  <!-- ===================================================== Part 1 -->
+  <h2>1. One reading, then every reading</h2>
+  <p class="body">Choose a reading to see which positions could have produced it and where the denoiser's best
+    squared-error guess lands.</p>
+  <div class="controls">
+    <div class="ctrl"><label for="sig">camera noise</label>
+      <input type="range" id="sig" min="0.5" max="8" step="0.5" value="3"><span class="val" id="sigV"></span></div>
+    <div class="ctrl"><label for="ry">reading</label>
+      <input type="range" id="ry" min="-10" max="10" step="0.1" value="1.5"><span class="val" id="ryV"></span></div>
+  </div>
+  <canvas id="cv1" height="150" role="img" aria-label="One reading: the two possible positions and the denoiser's guess" aria-describedby="one"></canvas>
+  <div class="readout" id="one"></div>
+
+  <div class="predict" id="pred1">
+    <span id="p1q">Before you look at all readings at once: if every prediction is the best squared-error guess for
+      its reading, how will the spread of the predictions compare with the spread of the real positions?</span>
+    <span class="seg" role="group" aria-labelledby="p1q" id="p1opts"></span>
+    <div class="said" id="p1said"></div>
+  </div>
+
+  <div class="controls">
+    <div class="ctrl"><span id="modeLabel" class="control-label">the denoiser reports</span>
+      <span class="seg" id="segMode" role="group" aria-labelledby="modeLabel"></span></div>
+  </div>
+  <div class="legend"><span class="sw real"></span>real positions <span class="sw pred"></span>reported positions</div>
+  <canvas id="cv2" height="190" role="img" aria-label="Distribution of real positions and of reported positions across all readings" aria-describedby="pop"></canvas>
+  <div class="readout" id="pop"></div>
+  <div class="controls">
+    <button class="act" type="button" id="save1">Save this setting</button>
+    <button class="act" type="button" id="reset1">Reset controls</button>
+    <button class="act" type="button" id="clear1">Clear saved settings</button>
+  </div>
+  <table id="saved1tbl" hidden>
+    <caption class="sr-only">Saved settings from part 1</caption>
+    <thead><tr><th scope="col">camera noise</th><th scope="col">reports</th><th scope="col">variance of reports</th><th scope="col">average squared error</th></tr></thead>
+    <tbody id="saved1"></tbody>
+  </table>
+
+  <!-- ===================================================== Part 2 -->
+  <h2>2. Two denoisers, one combined prediction</h2>
+  <p class="body">Two trained denoisers see the same eight noisy photos. Both give the same eight values, so each
+    has the same mean and the same variance. They differ in which photo gets which value. The combined
+    prediction is D<sub>w</sub> = D<sub>0</sub> + w(D<sub>1</sub> − D<sub>0</sub>).</p>
+  <div class="controls">
+    <div class="ctrl"><label for="agree">how the two denoisers pair up</label>
+      <select id="agree"></select></div>
+    <div class="ctrl"><label for="ph">follow photo</label>
+      <select id="ph"></select></div>
+  </div>
+  <div class="controls">
+    <div class="ctrl"><label for="w">w</label>
+      <input type="range" id="w" min="0" max="1" step="0.05" value="1"><span class="val" id="wV"></span></div>
+  </div>
+  <div class="predict" id="pred2">
+    <span id="p2q">The slider stops at w = 1 for now. Before you take it past 1: will the combined predictions
+      spread out more, less, or the same as the second denoiser's?</span>
+    <span class="seg" role="group" aria-labelledby="p2q" id="p2opts"></span>
+    <div class="said" id="p2said"></div>
+  </div>
+  <div class="legend"><span class="sw m0"></span>D<sub>0</sub> <span class="sw m1"></span>D<sub>1</sub>
+    <span class="sw mw"></span>D<sub>w</sub>, combined</div>
+  <div id="curveBox" hidden>
+    <p class="body">The curve shows the variance of the combined predictions at every w from −2 to 3, for the
+      pairing you have chosen. The dot is your current w.</p>
+    <canvas id="cv4" height="170" role="img" aria-label="Variance of the combined predictions against w, for the chosen pairing" aria-describedby="stats2"></canvas>
+  </div>
+  <canvas id="cv3" height="230" role="img" aria-label="The eight predictions of each denoiser and of the combination on one number line" aria-describedby="stats2"></canvas>
+  <div class="readout" id="stats2"></div>
+  <table>
+    <caption class="sr-only">Each photo's predictions from the two denoisers and the combination at the current w</caption>
+    <thead><tr><th scope="col">photo</th><th scope="col">D<sub>0</sub></th><th scope="col">D<sub>1</sub></th><th scope="col">D<sub>1</sub> − D<sub>0</sub></th><th scope="col" id="dwHead">D<sub>w</sub></th></tr></thead>
+    <tbody id="rows2"></tbody>
+  </table>
+  <div class="controls">
+    <button class="act" type="button" id="save2">Save this setting</button>
+    <button class="act" type="button" id="reset2">Reset controls</button>
+    <button class="act" type="button" id="clear2">Clear saved settings</button>
+  </div>
+  <table id="saved2tbl" hidden>
+    <caption class="sr-only">Saved settings from part 2</caption>
+    <thead><tr><th scope="col">pairing</th><th scope="col">w</th><th scope="col">covariance</th><th scope="col">variance of D<sub>1</sub> − D<sub>0</sub></th><th scope="col">variance of D<sub>w</sub></th></tr></thead>
+    <tbody id="saved2"></tbody>
+  </table>
+  <p class="note">Every number on this page is computed from what is shown. Part 1 adds up every reading on a fine
+    grid of readings rather than sampling, so the numbers are exact for this camera. Variances average the squared
+    distance from the mean over all photos or readings.</p>
+  <div class="sr-only" id="announce" role="status" aria-live="polite" aria-atomic="true"></div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const fmt=(x,d)=>{const s=(Math.abs(x)<5e-10?0:x).toFixed(d===undefined?2:d);return s.replace('-','−');};
+  const announce=t=>{$('announce').textContent=t;};
+  const ACCENT='#A31F34', BLUE='#16456B', INK='#1A1A1A', GRID='#D0D0CC';
+
+  function fitCanvas(cv,H){
+    const dpr=window.devicePixelRatio||1, W=Math.max(280,Math.round(cv.clientWidth||640));
+    cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); cv.style.height=H+'px';
+    const g=cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0);
+    g.font='12px Georgia, serif'; return {g,W,H};
+  }
+  function axis(g,X,y,lo,hi,step,W){
+    g.strokeStyle='#767676'; g.lineWidth=1; g.beginPath(); g.moveTo(X(lo),y); g.lineTo(X(hi),y); g.stroke();
+    g.fillStyle='#444'; g.textAlign='center';
+    for(let t=lo;t<=hi+1e-9;t+=step){g.beginPath();g.moveTo(X(t),y);g.lineTo(X(t),y+4);g.stroke();g.fillText(fmt(t,0),X(t),y+16);}
+  }
+  // Buttons are built once and then updated in place, so a button keeps keyboard focus when the
+  // selection changes (WP-11).
+  function segButtons(host,items,cur,onPick){
+    host._onPick=onPick;
+    if(!host.dataset.built){
+      items.forEach(([key,label])=>{
+        const b=document.createElement('button'); b.type='button'; b.textContent=label; b.id=host.id+'-'+key;
+        b.dataset.key=key; b.addEventListener('click',()=>host._onPick(key)); host.appendChild(b);
+      });
+      host.dataset.built='1';
+    }
+    host.querySelectorAll('button').forEach(b=>{
+      const on=b.dataset.key===cur;
+      b.classList.toggle('on',on); b.setAttribute('aria-pressed',on?'true':'false');
+    });
+  }
+
+  /* ============================================================ Part 1: exact enumeration */
+  const POS=[-4,4], PRIOR=[0.5,0.5];
+  const YS=[]; for(let i=-300;i<=300;i++) YS.push(i/10);   // reading grid, step 0.1
+  let sig=3, ry=1.5, mode='mean', p1said=null;
+  let model1=null;
+
+  function build1(){
+    // likelihood of each grid reading given each position, normalised over the grid
+    const lik=POS.map(x=>{const r=YS.map(y=>Math.exp(-(y-x)*(y-x)/(2*sig*sig)));const z=r.reduce((a,b)=>a+b,0);return r.map(v=>v/z);});
+    const py=YS.map((_,i)=>PRIOR[0]*lik[0][i]+PRIOR[1]*lik[1][i]);
+    // a reading that neither position can produce (underflow at low noise) has weight 0; give it a neutral posterior
+    const post=YS.map((_,i)=>py[i]>0?[PRIOR[0]*lik[0][i]/py[i],PRIOR[1]*lik[1][i]/py[i]]:[0.5,0.5]);
+    const m=post.map(q=>q[0]*POS[0]+q[1]*POS[1]);
+    const meanX=PRIOR[0]*POS[0]+PRIOR[1]*POS[1];
+    const varX=PRIOR[0]*(POS[0]-meanX)**2+PRIOR[1]*(POS[1]-meanX)**2;
+    // reports: best guess, or a draw from the plausible positions
+    let meanM=0; py.forEach((p,i)=>meanM+=p*m[i]);
+    let varM=0, mseM=0, mseD=0;
+    py.forEach((p,i)=>{
+      varM+=p*(m[i]-meanM)**2;
+      POS.forEach((x,a)=>{mseM+=p*post[i][a]*(x-m[i])**2;
+        POS.forEach((x2,b)=>{mseD+=p*post[i][a]*post[i][b]*(x-x2)**2;});});
+    });
+    // distribution of draws: sum over readings of P(y) P(x|y)
+    const drawP=POS.map((_,a)=>py.reduce((s,p,i)=>s+p*post[i][a],0));
+    const meanD=drawP[0]*POS[0]+drawP[1]*POS[1];
+    const varD=drawP[0]*(POS[0]-meanD)**2+drawP[1]*(POS[1]-meanD)**2;
+    // histogram of best guesses, bins of width 0.5 centred on -4 ... 4
+    const bins=[]; for(let c=-4;c<=4+1e-9;c+=0.5) bins.push({c,p:0});
+    m.forEach((v,i)=>{let k=Math.round((v+4)/0.5);k=Math.max(0,Math.min(bins.length-1,k));bins[k].p+=py[i];});
+    model1={lik,py,post,m,meanX,varX,meanM,varM,mseM,mseD,drawP,meanD,varD,bins};
+  }
+  function readingAt(y){
+    // posterior and guess for an arbitrary reading (same formula as the grid)
+    const l=POS.map(x=>Math.exp(-(y-x)*(y-x)/(2*sig*sig)));
+    const z=PRIOR[0]*l[0]+PRIOR[1]*l[1];
+    const q=[PRIOR[0]*l[0]/z,PRIOR[1]*l[1]/z];
+    const g=q[0]*POS[0]+q[1]*POS[1];
+    const err=q[0]*(POS[0]-g)**2+q[1]*(POS[1]-g)**2;
+    return {q,g,err};
+  }
+
+  function draw1(){
+    const {g,W,H}=fitCanvas($('cv1'),150);
+    const L=30,R=W-20, X=v=>L+(v+10)/20*(R-L);
+    g.clearRect(0,0,W,H);
+    axis(g,X,112,-10,10,2,W); g.font='12px Georgia, serif';
+    const r=readingAt(ry);
+    // candidate positions: bars proportional to their probability given the reading
+    POS.forEach((x,a)=>{
+      const h=r.q[a]*80;
+      g.fillStyle='#fff'; g.strokeStyle=BLUE; g.lineWidth=1.5;
+      g.save(); g.beginPath(); g.rect(X(x)-10,112-h,20,h); g.clip();
+      for(let k=-120;k<120;k+=5){g.beginPath();g.moveTo(X(x)-10+k,112);g.lineTo(X(x)-10+k+120,112-120);g.stroke();}
+      g.restore(); g.strokeRect(X(x)-10,112-h,20,h);
+      g.fillStyle=INK; g.textAlign='center'; g.fillText(fmt(r.q[a]),X(x),112-h-5);
+    });
+    // reading marker (hollow diamond) and best guess (filled triangle)
+    g.strokeStyle=INK; g.lineWidth=2; g.beginPath();
+    g.moveTo(X(ry),20);g.lineTo(X(ry)+6,28);g.lineTo(X(ry),36);g.lineTo(X(ry)-6,28);g.closePath();g.stroke();
+    g.fillStyle=INK; g.textAlign='left'; g.fillText('reading',X(ry)+9,32);
+    g.fillStyle=ACCENT; g.beginPath(); g.moveTo(X(r.g),96); g.lineTo(X(r.g)+8,110); g.lineTo(X(r.g)-8,110); g.closePath(); g.fill();
+    g.textAlign='center'; g.fillText('best guess',Math.max(40,Math.min(X(r.g),W-40)),140);
+    $('one').innerHTML='Reading <span class="v">'+fmt(ry,1)+'</span>. Chance it came from −4: <span class="v">'+fmt(r.q[0])+
+      '</span>, from +4: <span class="v">'+fmt(r.q[1])+'</span>. Best squared-error guess: <span class="v">'+fmt(r.g)+
+      '</span>, with expected squared error <span class="v">'+fmt(r.err)+'</span> against the true position.';
+  }
+
+  function draw2(){
+    const {g,W,H}=fitCanvas($('cv2'),190);
+    const L=40,R=W-20,B=160,T=14, X=v=>L+(v+5)/10*(R-L), Y=p=>B-p*(B-T);
+    g.clearRect(0,0,W,H);
+    g.strokeStyle=GRID; g.fillStyle='#444'; g.textAlign='right';
+    [0,0.25,0.5].forEach(p=>{g.beginPath();g.moveTo(L,Y(p));g.lineTo(R,Y(p));g.stroke();g.fillText(fmt(p),L-4,Y(p)+4);});
+    axis(g,X,B,-5,5,1,W);
+    const bw=(R-L)/10*0.42;
+    // real positions, hatched
+    POS.forEach((x,a)=>{const h=B-Y(PRIOR[a]);
+      g.save();g.beginPath();g.rect(X(x)-bw-1,B-h,bw,h);g.clip();g.strokeStyle=BLUE;g.lineWidth=1.5;
+      for(let k=-200;k<200;k+=5){g.beginPath();g.moveTo(X(x)-bw+k,B);g.lineTo(X(x)-bw+k+200,B-200);g.stroke();}
+      g.restore();g.strokeStyle=BLUE;g.strokeRect(X(x)-bw-1,B-h,bw,h);});
+    if(p1said===null){
+      g.fillStyle='#595959';g.textAlign='center';g.fillText('Answer the question above to see the reports.',(L+R)/2,60);
+      $('pop').innerHTML='Real positions: mean <span class="v">'+fmt(model1.meanX)+'</span>, variance <span class="v">'+fmt(model1.varX)+
+        '</span>. <span class="locked">The reports appear once you answer the question above.</span>';
+      return;
+    }
+    g.fillStyle=ACCENT;
+    if(mode==='mean'){
+      const w=(R-L)/10*0.4;
+      model1.bins.forEach(b=>{if(b.p<1e-6)return;const h=B-Y(b.p);g.fillRect(X(b.c)+1,B-h,w,h);});
+    }else{
+      POS.forEach((x,a)=>{const h=B-Y(model1.drawP[a]);g.fillRect(X(x)+1,B-h,bw,h);});
+    }
+    const mv=mode==='mean'?[model1.meanM,model1.varM,model1.mseM]:[model1.meanD,model1.varD,model1.mseD];
+    $('pop').innerHTML='Real positions: mean <span class="v">'+fmt(model1.meanX)+'</span>, variance <span class="v">'+fmt(model1.varX)+
+      '</span>.<br>Reported positions: mean <span class="v">'+fmt(mv[0])+'</span>, variance <span class="v">'+fmt(mv[1])+
+      '</span>.<br>Average squared error, report against the true position: <span class="v">'+fmt(mv[2])+'</span>.';
+  }
+
+  function render1(){
+    $('sigV').textContent=fmt(sig,1); $('ryV').textContent=fmt(ry,1);
+    segButtons($('segMode'),[['mean','its best squared-error guess'],['draw','a draw from the plausible positions']],mode,k=>{mode=k;render1();say1();});
+    $('segMode').querySelectorAll('button').forEach(b=>b.disabled=(p1said===null));
+    $('save1').disabled=(p1said===null);
+    draw1(); draw2();
+  }
+  function say1(){
+    if(p1said===null){announce('Reading '+fmt(ry,1)+', best guess '+fmt(readingAt(ry).g)+'.');return;}
+    const v=mode==='mean'?model1.varM:model1.varD, e=mode==='mean'?model1.mseM:model1.mseD;
+    announce('Camera noise '+fmt(sig,1)+'. Reports have variance '+fmt(v)+' against 16 for the real positions; average squared error '+fmt(e)+'.');
+  }
+  const P1OPTS=[['narrower','narrower'],['same','about the same'],['wider','wider']];
+  function renderP1(){
+    segButtons($('p1opts'),P1OPTS,p1said,k=>{if(p1said!==null)return;p1said=k;renderP1();render1();say1();});
+    $('p1opts').querySelectorAll('button').forEach(b=>b.disabled=(p1said!==null&&!b.classList.contains('on')));
+    $('p1said').textContent=p1said===null?'':'You predicted: '+P1OPTS.find(o=>o[0]===p1said)[1]+'. Compare with the reports below, then change the camera noise.';
+  }
+  $('sig').addEventListener('input',e=>{sig=+e.target.value;build1();render1();});
+  $('sig').addEventListener('change',say1);
+  $('ry').addEventListener('input',e=>{ry=+e.target.value;draw1();$('ryV').textContent=fmt(ry,1);});
+  $('ry').addEventListener('change',say1);
+  $('save1').addEventListener('click',()=>{
+    const v=mode==='mean'?model1.varM:model1.varD, e=mode==='mean'?model1.mseM:model1.mseD;
+    const tr=document.createElement('tr');
+    tr.innerHTML='<td>'+fmt(sig,1)+'</td><td>'+(mode==='mean'?'best guess':'a draw')+'</td><td>'+fmt(v)+'</td><td>'+fmt(e)+'</td>';
+    const tb=$('saved1'); tb.appendChild(tr); while(tb.children.length>4) tb.removeChild(tb.firstChild);
+    $('saved1tbl').hidden=false; announce('Saved.');
+  });
+  // Reset restores the controls only: the learner's prediction and saved settings stay (WP-3).
+  $('reset1').addEventListener('click',()=>{sig=3;ry=1.5;mode='mean';$('sig').value=3;$('ry').value=1.5;build1();render1();
+    announce('Part 1 controls reset. Your prediction and saved settings are kept.');});
+  $('clear1').addEventListener('click',()=>{$('saved1').innerHTML='';$('saved1tbl').hidden=true;announce('Part 1 saved settings cleared.');});
+
+  /* ============================================================ Part 2: vectors on screen */
+  const D1=[-3,-2,-2,-1,1,2,2,3];
+  // D0 holds the same eight values in a different order; each order fixes a covariance
+  const PAIRINGS=[
+    {key:'same', label:'agree on every photo', d0:[-3,-2,-2,-1,1,2,2,3]},
+    {key:'close',label:'agree closely',        d0:[-1,-2,-2,-3,1,2,2,3]},
+    {key:'some', label:'agree somewhat',       d0:[-3,-2,-2,3,-1,2,2,1]},
+    {key:'loose',label:'agree loosely',        d0:[-3,2,-2,-1,3,-2,2,1]}
+  ];
+  // ?mode=extended is the after-the-case configuration linked from the case's (b) and (c) solution:
+  // negative w, no prediction gate, and the variance curve.
+  const EXT=new URLSearchParams(location.search).get('mode')==='extended';
+  let pair=1, w=1, photo=0, p2said=null, photoManual=false;
+  function autoPhoto(){
+    // follow the photo on which the two denoisers disagree most, unless the learner picked one
+    if(photoManual) return;
+    const d0=PAIRINGS[pair].d0; let best=-1, bi=photo;
+    d0.forEach((a,i)=>{const g=Math.abs(D1[i]-a); if(g>best+1e-12){best=g;bi=i;}});
+    if(best>0) photo=bi;
+    $('ph').value=photo;
+  }
+  const mean=a=>a.reduce((s,x)=>s+x,0)/a.length;
+  const vari=a=>{const m=mean(a);return a.reduce((s,x)=>s+(x-m)*(x-m),0)/a.length;};
+  const cov=(a,b)=>{const ma=mean(a),mb=mean(b);return a.reduce((s,x,i)=>s+(x-ma)*(b[i]-mb),0)/a.length;};
+
+  PAIRINGS.forEach((p,i)=>{const o=document.createElement('option');o.value=i;o.textContent=p.label;$('agree').appendChild(o);});
+  for(let i=0;i<8;i++){const o=document.createElement('option');o.value=i;o.textContent='photo '+(i+1);$('ph').appendChild(o);}
+
+  function draw3(){
+    const D0=PAIRINGS[pair].d0, Dw=D0.map((a,i)=>a+w*(D1[i]-a));
+    const {g,W,H}=fitCanvas($('cv3'),230);
+    const L=70,R=W-16, X=v=>L+(v+12)/24*(R-L);
+    g.clearRect(0,0,W,H);
+    const rows=[['0',36],['1',76],['w',116]];
+    g.fillStyle=INK;
+    rows.forEach(([n,y])=>{g.textAlign='right';g.font='13px Georgia, serif';g.fillText('D',L-20,y+4);
+      g.textAlign='left';g.font='10px Georgia, serif';g.fillText(n,L-20,y+8);g.font='12px Georgia, serif';
+      g.strokeStyle=GRID;g.beginPath();g.moveTo(L,y);g.lineTo(R,y);g.stroke();});
+    // stacked dots so equal values stay visible
+    function strip(vals,y,shape){
+      const seen={};
+      vals.forEach((v,i)=>{const k=v.toFixed(3);const n=seen[k]=(seen[k]||0)+1;const yy=y-(n-1)*9;
+        const hi=i===photo;dot(X(v),yy,shape,hi);});
+    }
+    function dot(x,y,shape,hi){
+      g.lineWidth=hi?3:1.6;
+      if(shape===0){g.strokeStyle=hi?ACCENT:BLUE;g.fillStyle='#fff';g.beginPath();g.arc(x,y,5,0,7);g.fill();g.stroke();}
+      if(shape===1){g.fillStyle=BLUE;g.fillRect(x-4.5,y-4.5,9,9);if(hi){g.strokeStyle=ACCENT;g.strokeRect(x-6,y-6,12,12);}}
+      if(shape===2){g.fillStyle=ACCENT;g.beginPath();g.moveTo(x,y-6);g.lineTo(x+6,y+5);g.lineTo(x-6,y+5);g.closePath();g.fill();
+        if(hi){g.strokeStyle=INK;g.stroke();}}
+    }
+    strip(D0,36,0); strip(D1,76,1); strip(Dw,116,2);
+    // the followed photo on its own line: from D0 through D1 to D_w
+    const yP=168, a=D0[photo], b=D1[photo], c=Dw[photo];
+    g.textAlign='right'; g.fillStyle=INK; g.fillText('photo '+(photo+1),L-10,yP+4);
+    g.strokeStyle=GRID; g.lineWidth=1; g.beginPath(); g.moveTo(L,yP); g.lineTo(R,yP); g.stroke();
+    if(Math.abs(c-a)>1e-9){g.strokeStyle=ACCENT;g.lineWidth=2;g.setLineDash([5,4]);g.beginPath();g.moveTo(X(a),yP);g.lineTo(X(c),yP);g.stroke();g.setLineDash([]);}
+    dot(X(a),yP,0,false); dot(X(b),yP,1,false); dot(X(c),yP,2,false);
+    axis(g,X,200,-12,12,2,W);
+  }
+  function draw4(){
+    if(!EXT) return;
+    const D0=PAIRINGS[pair].d0, diff=D1.map((b,i)=>b-D0[i]);
+    const V=x=>vari(D0.map((a,i)=>a+x*diff[i]));
+    const {g,W,H}=fitCanvas($('cv4'),170);
+    const L=44,R=W-16,T=12,B=140, lo=-2, hi=3, vmax=Math.max(30,V(lo),V(hi));
+    const X=x=>L+(x-lo)/(hi-lo)*(R-L), Y=v=>B-v/vmax*(B-T);
+    g.clearRect(0,0,W,H);
+    g.strokeStyle=GRID; g.fillStyle='#444'; g.textAlign='right';
+    for(let v=0;v<=vmax+1e-9;v+=10){g.beginPath();g.moveTo(L,Y(v));g.lineTo(R,Y(v));g.stroke();g.fillText(fmt(v,0),L-4,Y(v)+4);}
+    axis(g,X,B,lo,hi,1,W);
+    g.strokeStyle=ACCENT; g.lineWidth=2; g.beginPath();
+    for(let k=0;k<=200;k++){const x=lo+(hi-lo)*k/200; if(k)g.lineTo(X(x),Y(V(x))); else g.moveTo(X(x),Y(V(x)));}
+    g.stroke();
+    g.fillStyle=INK; g.beginPath(); g.arc(X(w),Y(V(w)),5,0,7); g.fill();
+  }
+  function render2(){
+    const D0=PAIRINGS[pair].d0, diff=D1.map((b,i)=>b-D0[i]), Dw=D0.map((a,i)=>a+w*diff[i]);
+    $('wV').textContent=fmt(w);
+    draw3(); draw4();
+    $('stats2').innerHTML='D<sub>0</sub>: mean <span class="v">'+fmt(mean(D0))+'</span>, variance <span class="v">'+fmt(vari(D0))+
+      '</span>. D<sub>1</sub>: mean <span class="v">'+fmt(mean(D1))+'</span>, variance <span class="v">'+fmt(vari(D1))+
+      '</span>.<br>Covariance of D<sub>0</sub> and D<sub>1</sub>: <span class="v">'+fmt(cov(D0,D1))+'</span>. Variance of D<sub>1</sub> − D<sub>0</sub>: <span class="v">'+fmt(vari(diff))+
+      '</span>.<br>Combined at w = '+fmt(w)+': mean <span class="v">'+fmt(mean(Dw))+'</span>, variance <span class="v">'+fmt(vari(Dw))+'</span>.'+
+      '<br>Photo '+(photo+1)+': D<sub>0</sub> = <span class="v">'+fmt(D0[photo])+'</span>, D<sub>1</sub> = <span class="v">'+fmt(D1[photo])+
+      '</span>, combined = <span class="v">'+fmt(Dw[photo])+'</span>.';
+    $('dwHead').innerHTML='D<sub>w</sub> at w = '+fmt(w);
+    $('rows2').innerHTML=D0.map((a,i)=>'<tr'+(i===photo?' class="hi"':'')+'><td>'+(i+1)+'</td><td>'+fmt(a)+'</td><td>'+fmt(D1[i])+
+      '</td><td>'+fmt(diff[i])+'</td><td>'+fmt(Dw[i])+'</td></tr>').join('');
+  }
+  function say2(){
+    const D0=PAIRINGS[pair].d0, Dw=D0.map((a,i)=>a+w*(D1[i]-a));
+    announce('w '+fmt(w)+', '+PAIRINGS[pair].label+'. Combined variance '+fmt(vari(Dw))+'; each denoiser alone '+fmt(vari(D1))+'.');
+  }
+  const P2OPTS=[['more','spread out more'],['same','the same'],['less','spread out less']];
+  function renderP2(){
+    segButtons($('p2opts'),P2OPTS,p2said,k=>{if(p2said!==null)return;p2said=k;$('w').max=3;renderP2();announce('The slider now goes to 3.');});
+    $('p2opts').querySelectorAll('button').forEach(b=>b.disabled=(p2said!==null&&!b.classList.contains('on')));
+    $('p2said').textContent=p2said===null?'':'You predicted: '+P2OPTS.find(o=>o[0]===p2said)[1]+'. The slider now goes to 3. Try it with each pairing.';
+  }
+  $('w').addEventListener('input',e=>{w=+e.target.value;render2();});
+  $('w').addEventListener('change',say2);
+  $('agree').addEventListener('change',e=>{pair=+e.target.value;autoPhoto();render2();say2();});
+  $('ph').addEventListener('change',e=>{photo=+e.target.value;photoManual=true;render2();});
+  $('save2').addEventListener('click',()=>{
+    const D0=PAIRINGS[pair].d0, diff=D1.map((b,i)=>b-D0[i]), Dw=D0.map((a,i)=>a+w*diff[i]);
+    const tr=document.createElement('tr');
+    tr.innerHTML='<td>'+PAIRINGS[pair].label+'</td><td>'+fmt(w)+'</td><td>'+fmt(cov(D0,D1))+'</td><td>'+fmt(vari(diff))+'</td><td>'+fmt(vari(Dw))+'</td>';
+    const tb=$('saved2'); tb.appendChild(tr); while(tb.children.length>4) tb.removeChild(tb.firstChild);
+    $('saved2tbl').hidden=false; announce('Saved.');
+  });
+  $('reset2').addEventListener('click',()=>{pair=1;w=1;photoManual=false;$('agree').value=1;$('w').value=1;autoPhoto();render2();
+    announce('Part 2 controls reset. Your prediction and saved settings are kept.');});
+  $('clear2').addEventListener('click',()=>{$('saved2').innerHTML='';$('saved2tbl').hidden=true;announce('Part 2 saved settings cleared.');});
+
+  /* ============================================================ self-check (WP-8) */
+  // The page's claims, checked on its own model at load: the reports' variance and their average squared error
+  // add up to the real variance at every noise level; draws reproduce the real positions; best guesses lose
+  // variance as noise grows; the four pairings share one variance and differ only in covariance.
+  function selfCheck(){
+    const bad=[], keep=sig;
+    let last=Infinity;
+    [0.5,1,2,3,4,6,8].forEach(s0=>{
+      sig=s0; build1();
+      if(Math.abs(model1.varM+model1.mseM-model1.varX)>1e-9) bad.push('total variance at '+s0);
+      if(Math.abs(model1.drawP[0]-0.5)>1e-9||Math.abs(model1.varD-16)>1e-9) bad.push('draws at '+s0);
+      if(!(model1.varM<last)) bad.push('not decreasing at '+s0);
+      last=model1.varM;
+    });
+    sig=keep; build1();
+    const want=[4.5,4,3,2];
+    PAIRINGS.forEach((p,i)=>{
+      if(Math.abs(vari(p.d0)-4.5)>1e-12) bad.push('variance of '+p.key);
+      if(Math.abs(cov(p.d0,D1)-want[i])>1e-12) bad.push('covariance of '+p.key);
+      if(p.d0.slice().sort((a,b)=>a-b).join()!==D1.slice().sort((a,b)=>a-b).join()) bad.push('values of '+p.key);
+    });
+    if(w!==1) bad.push('start state');
+    document.body.dataset.checks=bad.length?'FAIL: '+bad.join('; '):'ok';
+  }
+
+  /* ============================================================ start */
+  selfCheck();
+  if(EXT){ $('w').min=-2; $('w').max=3; $('pred2').hidden=true; $('curveBox').hidden=false; }
+  $('agree').value=pair; autoPhoto();
+  build1(); renderP1(); render1(); renderP2(); render2();
+  let rt; window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{render1();draw3();draw4();},120);});
+  // exposed for the headless move script
+  window.__vm={get m1(){return model1;},readingAt,PAIRINGS,D1,vari,cov};
+})();
+</script>
+</body>
+</html>
