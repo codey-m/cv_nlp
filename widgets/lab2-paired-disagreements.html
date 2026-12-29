@@ -14,6 +14,9 @@
   Every count is computed from the rows. Load-time self-check: counts from rows match the suite's table, both
   margins stay fixed across layouts, the paired difference is +20 points in both, disagreements are 2 and 8;
   writes data-checks="ok".
+  2026-12-29: transfer revised (D-128): fresh totals (62 and 55 of 80) and one open question, answered before the reveal:
+  what record would you ask for before computing the interval. The reveal lists the splits the totals allow; no interval.
+  Moves and the compact text version: _workfiles/widgets/paired-disagreements/.
 -->
 <style>
   *{box-sizing:border-box}
@@ -90,22 +93,14 @@
   </section>
 
   <section id="transfer" hidden>
-    <h2>Two lists</h2>
-    <p>A colleague sends two lists from another run on the same eight questions: treatment results right, right, wrong,
-      right, right, wrong, right, wrong; control results right, wrong, wrong, right, wrong, wrong, right, right. Each list
-      is sorted by when the answer came back, and the question IDs are gone.</p>
-    <fieldset>
-      <legend>What must you recover before you can calculate a paired interval?</legend>
-      <div class="opts" style="flex-direction:column;align-items:flex-start">
-        <label><input type="radio" id="t-more" name="t" value="more"> more questions</label>
-        <label><input type="radio" id="t-id" name="t" value="id"> which treatment result and which control result came from the same question</label>
-        <label><input type="radio" id="t-acc" name="t" value="acc"> each list's accuracy</label>
-      </div>
-    </fieldset>
-    <label for="t-why"><b>Why?</b> Write your reasoning before you check.</label>
+    <h2>A new report</h2>
+    <p>Your team ran two models on the same 80 questions. The report says model A answered <span id="t-a"></span> of 80
+      correctly and model B answered <span id="t-b"></span> of 80. A teammate wants a 95% interval for the difference in
+      accuracy.</p>
+    <label for="t-why"><b>Before anyone calculates the interval, what record would you ask for, and why?</b> Answer in your own words before you continue.</label>
     <textarea id="t-why"></textarea>
-    <div class="row"><button id="t-go" class="primary" disabled>Check</button></div>
-    <div id="t-out" class="card" hidden></div>
+    <div class="row"><button id="t-go" class="primary" disabled>Continue</button></div>
+    <div id="t-out" class="card" tabindex="-1" hidden></div>
   </section>
   <p id="status" role="status" class="sr"></p>
 </main>
@@ -186,21 +181,26 @@
   $('#lay-B').addEventListener('click', () => { lay = 'B'; sel = null; render(); detail(); say($('#rows-cap').textContent); });
   $('#only-dis').addEventListener('click', () => { onlyDis = !onlyDis; render(); say(onlyDis ? 'Showing disagreements only.' : 'Showing all questions.'); });
 
-  const tReady = () => { $('#t-go').disabled = !(document.querySelector('input[name=t]:checked') && $('#t-why').value.trim().length >= 8); };
-  document.querySelectorAll('input[name=t]').forEach(r => r.addEventListener('change', tReady)); $('#t-why').addEventListener('input', tReady);
+  const NQ = 80, RA = 62, RB = 55;
+  $('#t-a').textContent = RA; $('#t-b').textContent = RB;
+  /* every split of the 80 questions consistent with the two totals: only A right = c + (RA - RB), only B right = c */
+  const splits = [];
+  for (let c = 0; c <= NQ; c++) { const b = c + RA - RB, both = RA - b, none = NQ - both - b - c;
+    if (b >= 0 && both >= 0 && none >= 0) splits.push({both, b, c, none}); }
+  const tReady = () => { $('#t-go').disabled = $('#t-why').value.trim().length < 8; };
+  $('#t-why').addEventListener('input', tReady);
   $('#t-go').addEventListener('click', () => {
-    document.querySelectorAll('input[name=t]').forEach(r => { r.disabled = true; }); $('#t-go').disabled = true;
-    const t = margin(TRANSFER.t.map(v => [0, v]), 1), c = TRANSFER.c.reduce((a, b) => a + b, 0);
-    $('#t-out').innerHTML = `<p>Each list gives an accuracy (treatment ${t} of 8, control ${c} of 8), so the difference is known. ` +
-      `A paired interval needs the disagreements: how many questions only the treatment got right and how many only the control got right. ` +
-      `Those come from matching each treatment result to the control result for the same question, which the IDs recorded. ` +
-      `As the two layouts above show, the same two accuracies can hide very different disagreements.</p>`;
-    $('#t-out').hidden = false;
-    $('#t-why').disabled = true;
-    { const ch = document.querySelector('input[name=t]:checked'), mine = document.createElement('p');
-      mine.textContent = `Your answer: ${ch.parentElement.textContent.trim()}. Your reasoning: ${$('#t-why').value.trim()}`;
-      $('#t-out').prepend(mine); }
- say('Transfer answer shown.');
+    $('#t-go').disabled = true; $('#t-why').disabled = true;
+    const lo = splits[0], hi = splits[splits.length - 1], esc = s => s.replace(/[&<>]/g, x => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[x]));
+    const row = (s, lab) => `<tr><th scope="row">${lab}</th><td>${s.both}</td><td>${s.b}</td><td>${s.c}</td><td>${s.none}</td><td>${s.b + s.c}</td></tr>`;
+    $('#t-out').innerHTML = `<p>Your answer: ${esc($('#t-why').value.trim())}</p>` +
+      `<p>Ask for the question-by-question results: for each of the 80 questions, whether model A was right and whether model B was right. ` +
+      `The two totals fix the difference, ${RA - RB} questions, but not how many questions the models disagree on, and a paired interval depends on those disagreements. ` +
+      `${splits.length} different splits of the 80 questions match the report. The two extremes:</p>` +
+      `<div class="tw"><table><caption>Two splits that both give ${RA} and ${RB} of ${NQ}</caption><thead><tr><th scope="col">Split</th><th scope="col">Both right</th><th scope="col">Only A right</th><th scope="col">Only B right</th><th scope="col">Both wrong</th><th scope="col">Questions where they disagree</th></tr></thead><tbody>` +
+      row(lo, 'Fewest disagreements') + row(hi, 'Most disagreements') + `</tbody></table></div>`;
+    $('#t-out').hidden = false; $('#t-out').focus();
+    say(`Between ${lo.b + lo.c} and ${hi.b + hi.c} questions could be disagreements.`);
   });
 })();
 </script>
