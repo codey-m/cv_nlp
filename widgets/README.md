@@ -22,7 +22,9 @@ the lesson.
 | Widget | Where | What it shows |
 | --- | --- | --- |
 | [What decides the next word?](https://codey-m.github.io/cv_nlp/widgets/unit-summary-what-decides-the-next-word.html) | Unit 1, Lec. 2: Steering language models | Unit 1 synthesis: what decides the next word? |
+| [Same check, different designs](https://codey-m.github.io/cv_nlp/widgets/case-same-check-different-designs.html) | Unit 1, Problem Set 1 |  |
 | [Track where probability goes](https://codey-m.github.io/cv_nlp/widgets/debrief-decoder-probability.html) | Unit 1, Problem Set 1 |  |
+| [Same check, different designs](https://codey-m.github.io/cv_nlp/widgets/debrief-missing-measurement.html) | Unit 1, Problem Set 1 |  |
 | [What does it take to ship the bot?](https://codey-m.github.io/cv_nlp/widgets/unit-summary-ship-the-bot.html) | Unit 2, Lec. 5: Efficient deployment | Unit 2 synthesis: what does it take to ship the bot? |
 | [Inspect the disagreements behind an accuracy gain](https://codey-m.github.io/cv_nlp/widgets/lab2-paired-disagreements.html) | Lab notebook lab2_language_model_systems.ipynb |  |
 
